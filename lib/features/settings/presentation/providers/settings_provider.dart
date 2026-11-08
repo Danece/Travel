@@ -58,6 +58,15 @@ class SettingsNotifier extends _$SettingsNotifier {
     await _repo.saveSettings(updated);
     state = AsyncData(updated);
   }
+
+  // ── 預設國家 ───────────────────────────────────────────────────────────────
+
+  Future<void> setDefaultCountry(String country) async {
+    final current = await future;
+    final updated = current.copyWith(defaultCountry: country);
+    await _repo.saveSettings(updated);
+    state = AsyncData(updated);
+  }
 }
 
 // ── ColorVariantNotifier ──────────────────────────────────────────────────────

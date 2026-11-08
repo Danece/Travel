@@ -22,7 +22,7 @@ final packageInfoProvider = FutureProvider<PackageInfo>.internal(
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef PackageInfoRef = FutureProviderRef<PackageInfo>;
-String _$settingsNotifierHash() => r'ac49f5e1fb65bf2aa6b97350523f32c7676e0f50';
+String _$settingsNotifierHash() => r'0210a9fcc7e01a292b9e3a7ac05fad3fa12cf583';
 
 /// See also [SettingsNotifier].
 @ProviderFor(SettingsNotifier)

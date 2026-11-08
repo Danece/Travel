@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/google_auth_service.dart';
+import '../../../../core/utils/country_flag.dart';
 import '../../../backup/presentation/providers/backup_provider.dart';
 import '../providers/settings_provider.dart';
 
@@ -175,7 +177,24 @@ class SettingsPage extends ConsumerWidget {
 
               const Divider(indent: 16, endIndent: 16, height: 24),
 
-              // ── 5. 關於 ────────────────────────────────────────────────
+              // ── 5. 預設值 ──────────────────────────────────────────────
+              _SectionHeader(l10n.defaults),
+              ListTile(
+                leading: const Icon(Icons.flag_outlined),
+                title: Text(l10n.defaultCountryLabel),
+                subtitle: Text(l10n.defaultCountrySubtitle),
+                trailing: _DefaultCountryDropdown(
+                  value: settings.defaultCountry,
+                  l10n: l10n,
+                  onChanged: (v) => ref
+                      .read(settingsNotifierProvider.notifier)
+                      .setDefaultCountry(v),
+                ),
+              ),
+
+              const Divider(indent: 16, endIndent: 16, height: 24),
+
+              // ── 6. 關於 ────────────────────────────────────────────────
               _SectionHeader(l10n.about),
               _AboutSection(l10n: l10n),
             ],
@@ -264,6 +283,48 @@ class _FrequencyDropdown extends StatelessWidget {
       items: options.entries
           .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
           .toList(),
+      onChanged: (v) {
+        if (v != null) onChanged(v);
+      },
+    );
+  }
+}
+
+// ── 預設國家下拉選單 ──────────────────────────────────────────────────────────────
+
+class _DefaultCountryDropdown extends StatelessWidget {
+  const _DefaultCountryDropdown({
+    required this.value,
+    required this.onChanged,
+    required this.l10n,
+  });
+
+  /// countryNameMap 的英文鍵；空字串表示未設定
+  final String value;
+  final ValueChanged<String> onChanged;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButton<String>(
+      value: value,
+      underline: const SizedBox.shrink(),
+      items: [
+        DropdownMenuItem(value: '', child: Text(l10n.notSet)),
+        ...countryNameMap.keys.map(
+          (c) => DropdownMenuItem(
+            value: c,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(countryFlag(c), style: const TextStyle(fontSize: 16)),
+                const SizedBox(width: 6),
+                Text(l10n.isEn ? c : (countryNameMap[c] ?? c)),
+              ],
+            ),
+          ),
+        ),
+      ],
       onChanged: (v) {
         if (v != null) onChanged(v);
       },

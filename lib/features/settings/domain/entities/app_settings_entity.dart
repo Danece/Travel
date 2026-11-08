@@ -15,5 +15,7 @@ sealed class AppSettingsEntity with _$AppSettingsEntity {
     @Default('zh-TW') String locale,
     @Default(true) bool autoBackup,
     @Default('off') String backupFrequency,
+    /// 預設國家（countryNameMap 的英文鍵）；空字串表示未設定
+    @Default('') String defaultCountry,
   }) = _AppSettingsEntity;
 }

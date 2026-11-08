@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 //   settings_locale              → String（例：'zh-TW'）
 //   settings_auto_backup         → bool
 //   settings_backup_frequency    → String（'off' | 'daily' | 'weekly' | 'monthly'）
+//   settings_default_country     → String（countryNameMap 英文鍵；空字串表示未設定）
 
 class PreferencesService {
   PreferencesService._();
@@ -25,6 +26,7 @@ class PreferencesService {
   static const _keyAutoBackup = 'settings_auto_backup';
   static const _keyAutoBackupFrequency = 'settings_backup_frequency';
   static const _keyColorVariant = 'settings_color_variant';
+  static const _keyDefaultCountry = 'settings_default_country';
 
   // ── 取得快取的 SharedPreferences 實例 ─────────────────────────────────────
 
@@ -111,5 +113,21 @@ class PreferencesService {
   Future<void> setColorVariant(String variant) async {
     final prefs = await _prefs;
     await prefs.setString(_keyColorVariant, variant);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 預設國家 defaultCountry
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 讀取預設國家（countryNameMap 英文鍵）；預設空字串表示未設定
+  Future<String> getDefaultCountry() async {
+    final prefs = await _prefs;
+    return prefs.getString(_keyDefaultCountry) ?? '';
+  }
+
+  /// 儲存預設國家
+  Future<void> setDefaultCountry(String country) async {
+    final prefs = await _prefs;
+    await prefs.setString(_keyDefaultCountry, country);
   }
 }

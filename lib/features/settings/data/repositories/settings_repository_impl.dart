@@ -20,6 +20,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       _prefs.getLocale(),
       _prefs.getAutoBackup(),
       _prefs.getAutoBackupFrequency(),
+      _prefs.getDefaultCountry(),
     ]);
 
     return AppSettingsEntity(
@@ -27,6 +28,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       locale: results[1] as String,
       autoBackup: results[2] as bool,
       backupFrequency: results[3] as String,
+      defaultCountry: results[4] as String,
     );
   }
 
@@ -38,6 +40,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       _prefs.setLocale(settings.locale),
       _prefs.setAutoBackup(settings.autoBackup),
       _prefs.setAutoBackupFrequency(settings.backupFrequency),
+      _prefs.setDefaultCountry(settings.defaultCountry),
     ]);
   }
 }

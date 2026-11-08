@@ -162,6 +162,12 @@ class AppLocalizations {
   String get excelSubtitle => isEn ? 'Export markers to .csv or import from file' : '將地標資料匯出為 .csv 或從檔案匯入';
   String get backupRestore => isEn ? 'Backup & Restore' : '備份與還原';
   String get backupRestoreSubtitle => isEn ? 'Backup to Google Drive or restore from backup' : '備份至 Google Drive 或從備份還原';
+  String get defaults => isEn ? 'Defaults' : '預設值';
+  String get defaultCountryLabel => isEn ? 'Default Country' : '預設國家';
+  String get defaultCountrySubtitle => isEn
+      ? 'New markers use this country unless auto-detected'
+      : '新增地標時將預設使用此國家（自動偵測結果優先）';
+  String get notSet => isEn ? 'Not set' : '未設定';
   String get about => isEn ? 'About' : '關於';
   String get versionLabel => isEn ? 'Version' : '版本';
   String get copyrightLabel => isEn ? 'Copyright' : '著作權';

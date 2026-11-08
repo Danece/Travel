@@ -12,6 +12,7 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/weather_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
+import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/entities/marker_category.dart';
 import '../providers/marker_provider.dart';
 import '../models/map_picker_result.dart';
@@ -58,6 +59,15 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
   void initState() {
     super.initState();
     _dateController.text = _formatDate(_selectedDate);
+
+    // 若尚未手動選擇／自動偵測國家，進入頁面後套用「預設國家」設定
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final settings = await ref.read(settingsNotifierProvider.future);
+      if (settings.defaultCountry.isEmpty || !mounted) return;
+      if (_selectedCountry == null) {
+        setState(() => _selectedCountry = settings.defaultCountry);
+      }
+    });
   }
 
   @override

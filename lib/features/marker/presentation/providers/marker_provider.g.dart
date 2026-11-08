@@ -24,7 +24,7 @@ final markerRepositoryProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef MarkerRepositoryRef = AutoDisposeProviderRef<MarkerRepositoryImpl>;
-String _$markerNotifierHash() => r'609df0ccf94fd280674547c06b5d4c2916f4b595';
+String _$markerNotifierHash() => r'2ac74342cf2fff1697919ecddc3c6f7598230c0c';
 
 /// See also [MarkerNotifier].
 @ProviderFor(MarkerNotifier)
