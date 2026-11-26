@@ -41,24 +41,6 @@ class SettingsNotifier extends _$SettingsNotifier {
     state = AsyncData(updated);
   }
 
-  // ── 自動備份開關 ────────────────────────────────────────────────────────────
-
-  Future<void> toggleAutoBackup() async {
-    final current = await future;
-    final updated = current.copyWith(autoBackup: !current.autoBackup);
-    await _repo.saveSettings(updated);
-    state = AsyncData(updated);
-  }
-
-  // ── 自動備份頻率 ────────────────────────────────────────────────────────────
-
-  Future<void> setBackupFrequency(String frequency) async {
-    final current = await future;
-    final updated = current.copyWith(backupFrequency: frequency);
-    await _repo.saveSettings(updated);
-    state = AsyncData(updated);
-  }
-
   // ── 預設國家 ───────────────────────────────────────────────────────────────
 
   Future<void> setDefaultCountry(String country) async {

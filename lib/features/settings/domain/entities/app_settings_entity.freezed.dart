@@ -16,8 +16,6 @@ T _$identity<T>(T value) => value;
 mixin _$AppSettingsEntity {
   ThemeMode get themeMode;
   String get locale;
-  bool get autoBackup;
-  String get backupFrequency;
 
   /// 預設國家（countryNameMap 的英文鍵）；空字串表示未設定
   String get defaultCountry;
@@ -38,21 +36,17 @@ mixin _$AppSettingsEntity {
             (identical(other.themeMode, themeMode) ||
                 other.themeMode == themeMode) &&
             (identical(other.locale, locale) || other.locale == locale) &&
-            (identical(other.autoBackup, autoBackup) ||
-                other.autoBackup == autoBackup) &&
-            (identical(other.backupFrequency, backupFrequency) ||
-                other.backupFrequency == backupFrequency) &&
             (identical(other.defaultCountry, defaultCountry) ||
                 other.defaultCountry == defaultCountry));
   }
 
   @override
-  int get hashCode => Object.hash(runtimeType, themeMode, locale, autoBackup,
-      backupFrequency, defaultCountry);
+  int get hashCode =>
+      Object.hash(runtimeType, themeMode, locale, defaultCountry);
 
   @override
   String toString() {
-    return 'AppSettingsEntity(themeMode: $themeMode, locale: $locale, autoBackup: $autoBackup, backupFrequency: $backupFrequency, defaultCountry: $defaultCountry)';
+    return 'AppSettingsEntity(themeMode: $themeMode, locale: $locale, defaultCountry: $defaultCountry)';
   }
 }
 
@@ -62,12 +56,7 @@ abstract mixin class $AppSettingsEntityCopyWith<$Res> {
           AppSettingsEntity value, $Res Function(AppSettingsEntity) _then) =
       _$AppSettingsEntityCopyWithImpl;
   @useResult
-  $Res call(
-      {ThemeMode themeMode,
-      String locale,
-      bool autoBackup,
-      String backupFrequency,
-      String defaultCountry});
+  $Res call({ThemeMode themeMode, String locale, String defaultCountry});
 }
 
 /// @nodoc
@@ -85,8 +74,6 @@ class _$AppSettingsEntityCopyWithImpl<$Res>
   $Res call({
     Object? themeMode = null,
     Object? locale = null,
-    Object? autoBackup = null,
-    Object? backupFrequency = null,
     Object? defaultCountry = null,
   }) {
     return _then(_self.copyWith(
@@ -97,14 +84,6 @@ class _$AppSettingsEntityCopyWithImpl<$Res>
       locale: null == locale
           ? _self.locale
           : locale // ignore: cast_nullable_to_non_nullable
-              as String,
-      autoBackup: null == autoBackup
-          ? _self.autoBackup
-          : autoBackup // ignore: cast_nullable_to_non_nullable
-              as bool,
-      backupFrequency: null == backupFrequency
-          ? _self.backupFrequency
-          : backupFrequency // ignore: cast_nullable_to_non_nullable
               as String,
       defaultCountry: null == defaultCountry
           ? _self.defaultCountry
@@ -205,16 +184,14 @@ extension AppSettingsEntityPatterns on AppSettingsEntity {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(ThemeMode themeMode, String locale, bool autoBackup,
-            String backupFrequency, String defaultCountry)?
+    TResult Function(ThemeMode themeMode, String locale, String defaultCountry)?
         $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _AppSettingsEntity() when $default != null:
-        return $default(_that.themeMode, _that.locale, _that.autoBackup,
-            _that.backupFrequency, _that.defaultCountry);
+        return $default(_that.themeMode, _that.locale, _that.defaultCountry);
       case _:
         return orElse();
     }
@@ -235,15 +212,13 @@ extension AppSettingsEntityPatterns on AppSettingsEntity {
 
   @optionalTypeArgs
   TResult when<TResult extends Object?>(
-    TResult Function(ThemeMode themeMode, String locale, bool autoBackup,
-            String backupFrequency, String defaultCountry)
+    TResult Function(ThemeMode themeMode, String locale, String defaultCountry)
         $default,
   ) {
     final _that = this;
     switch (_that) {
       case _AppSettingsEntity():
-        return $default(_that.themeMode, _that.locale, _that.autoBackup,
-            _that.backupFrequency, _that.defaultCountry);
+        return $default(_that.themeMode, _that.locale, _that.defaultCountry);
     }
   }
 
@@ -261,15 +236,14 @@ extension AppSettingsEntityPatterns on AppSettingsEntity {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(ThemeMode themeMode, String locale, bool autoBackup,
-            String backupFrequency, String defaultCountry)?
+    TResult? Function(
+            ThemeMode themeMode, String locale, String defaultCountry)?
         $default,
   ) {
     final _that = this;
     switch (_that) {
       case _AppSettingsEntity() when $default != null:
-        return $default(_that.themeMode, _that.locale, _that.autoBackup,
-            _that.backupFrequency, _that.defaultCountry);
+        return $default(_that.themeMode, _that.locale, _that.defaultCountry);
       case _:
         return null;
     }
@@ -282,8 +256,6 @@ class _AppSettingsEntity implements AppSettingsEntity {
   const _AppSettingsEntity(
       {this.themeMode = ThemeMode.system,
       this.locale = 'zh-TW',
-      this.autoBackup = true,
-      this.backupFrequency = 'off',
       this.defaultCountry = ''});
 
   @override
@@ -292,12 +264,6 @@ class _AppSettingsEntity implements AppSettingsEntity {
   @override
   @JsonKey()
   final String locale;
-  @override
-  @JsonKey()
-  final bool autoBackup;
-  @override
-  @JsonKey()
-  final String backupFrequency;
 
   /// 預設國家（countryNameMap 的英文鍵）；空字串表示未設定
   @override
@@ -320,21 +286,17 @@ class _AppSettingsEntity implements AppSettingsEntity {
             (identical(other.themeMode, themeMode) ||
                 other.themeMode == themeMode) &&
             (identical(other.locale, locale) || other.locale == locale) &&
-            (identical(other.autoBackup, autoBackup) ||
-                other.autoBackup == autoBackup) &&
-            (identical(other.backupFrequency, backupFrequency) ||
-                other.backupFrequency == backupFrequency) &&
             (identical(other.defaultCountry, defaultCountry) ||
                 other.defaultCountry == defaultCountry));
   }
 
   @override
-  int get hashCode => Object.hash(runtimeType, themeMode, locale, autoBackup,
-      backupFrequency, defaultCountry);
+  int get hashCode =>
+      Object.hash(runtimeType, themeMode, locale, defaultCountry);
 
   @override
   String toString() {
-    return 'AppSettingsEntity(themeMode: $themeMode, locale: $locale, autoBackup: $autoBackup, backupFrequency: $backupFrequency, defaultCountry: $defaultCountry)';
+    return 'AppSettingsEntity(themeMode: $themeMode, locale: $locale, defaultCountry: $defaultCountry)';
   }
 }
 
@@ -346,12 +308,7 @@ abstract mixin class _$AppSettingsEntityCopyWith<$Res>
       __$AppSettingsEntityCopyWithImpl;
   @override
   @useResult
-  $Res call(
-      {ThemeMode themeMode,
-      String locale,
-      bool autoBackup,
-      String backupFrequency,
-      String defaultCountry});
+  $Res call({ThemeMode themeMode, String locale, String defaultCountry});
 }
 
 /// @nodoc
@@ -369,8 +326,6 @@ class __$AppSettingsEntityCopyWithImpl<$Res>
   $Res call({
     Object? themeMode = null,
     Object? locale = null,
-    Object? autoBackup = null,
-    Object? backupFrequency = null,
     Object? defaultCountry = null,
   }) {
     return _then(_AppSettingsEntity(
@@ -381,14 +336,6 @@ class __$AppSettingsEntityCopyWithImpl<$Res>
       locale: null == locale
           ? _self.locale
           : locale // ignore: cast_nullable_to_non_nullable
-              as String,
-      autoBackup: null == autoBackup
-          ? _self.autoBackup
-          : autoBackup // ignore: cast_nullable_to_non_nullable
-              as bool,
-      backupFrequency: null == backupFrequency
-          ? _self.backupFrequency
-          : backupFrequency // ignore: cast_nullable_to_non_nullable
               as String,
       defaultCountry: null == defaultCountry
           ? _self.defaultCountry

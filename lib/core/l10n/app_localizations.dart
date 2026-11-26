@@ -153,10 +153,6 @@ class AppLocalizations {
   String get themeColorful => isEn ? 'Colorful' : '繽紛';
   String get language => isEn ? 'Language' : '語言';
   String get displayLanguage => isEn ? 'Display Language' : '顯示語言';
-  String get backup => isEn ? 'Backup' : '備份';
-  String get autoBackupFrequency => isEn ? 'Auto Backup Frequency' : '自動備份頻率';
-  String get autoBackup => isEn ? 'Auto Backup' : '自動備份';
-  String get autoBackupSubtitle => isEn ? 'Auto backup to Google Drive at set frequency' : '依所選頻率自動備份至 Google Drive';
   String get dataTools => isEn ? 'Data Tools' : '資料工具';
   String get excelExportImport => isEn ? 'CSV Export / Import' : 'CSV 匯出 / 匯入';
   String get excelSubtitle => isEn ? 'Export markers to .csv or import from file' : '將地標資料匯出為 .csv 或從檔案匯入';
@@ -172,13 +168,23 @@ class AppLocalizations {
   String get versionLabel => isEn ? 'Version' : '版本';
   String get copyrightLabel => isEn ? 'Copyright' : '著作權';
   String get licenses => isEn ? 'Open Source Licenses' : '第三方套件聲明';
-  String get freqOff => isEn ? 'Off' : '關閉';
-  String get freqDaily => isEn ? 'Daily' : '每日';
-  String get freqWeekly => isEn ? 'Weekly' : '每週';
-  String get freqMonthly => isEn ? 'Monthly' : '每月';
-  String get needGoogleSignIn => isEn ? 'Google Sign-In Required' : '需要 Google 登入';
-  String get needGoogleSignInContent =>
-      isEn ? 'Auto backup requires Google account authorization.\nSign in now?' : '自動備份需要 Google 帳號授權。\n是否立即登入？';
+
+  // ── Backup reminder（App 啟動時提醒手動備份）──────────────────────────────────
+  String get backupReminderTitle => isEn ? 'Backup Reminder' : '提醒備份';
+  String get backupReminderNeverContent => isEn
+      ? "You've added or changed travel records but have never backed up. We recommend backing up now to avoid data loss."
+      : '你已新增或修改旅遊紀錄，但尚未備份過。建議立即備份以避免資料遺失。';
+  String backupReminderDaysContent(int days) => isEn
+      ? "You have new or changed data, and it's been $days day${days == 1 ? '' : 's'} since your last backup. We recommend backing up now."
+      : '你已有新增或修改的資料，距離上次備份已經 $days 天了。建議立即備份以避免資料遺失。';
+  String get backupReminderLater => isEn ? 'Remind Me Later' : '稍後提醒';
+  String get backupReminderNow => isEn ? 'Backup Now' : '立即備份';
+
+  // ── Last backup status（備份頁上次備份狀態）───────────────────────────────────
+  String get lastBackupNever => isEn ? 'Never backed up' : '尚未備份過';
+  String lastBackupDaysAgo(int days) => isEn
+      ? (days == 0 ? 'Backed up today' : 'Last backup: $days day${days == 1 ? '' : 's'} ago')
+      : (days == 0 ? '今天已備份' : '上次備份：$days 天前');
 
   // ── Backup page ───────────────────────────────────────────────────────────
   String get backupPageTitle => isEn ? 'Backup & Restore' : '備份與還原';

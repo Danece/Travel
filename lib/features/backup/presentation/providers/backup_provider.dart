@@ -1,6 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../core/services/google_auth_service.dart';
+import '../../../../core/services/preferences_service.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
 import '../../data/repositories/backup_repository_impl.dart';
 import '../../domain/entities/backup_file_entity.dart';
@@ -69,6 +71,11 @@ class BackupNotifier extends _$BackupNotifier {
       return null;
     }
 
+    // 備份成功：記錄備份時間並清除「尚未備份」旗標
+    await PreferencesService.instance.setLastBackupAt(DateTime.now());
+    await PreferencesService.instance.setHasUnbackedChanges(false);
+    ref.invalidate(lastBackupAtProvider);
+
     return result.valueOrNull;
   }
 
@@ -85,6 +92,8 @@ class BackupNotifier extends _$BackupNotifier {
     if (result is AsyncData) {
       // 通知地標 Provider 重新從新 DB 讀取資料
       ref.invalidate(markerNotifierProvider);
+      // 還原後的資料與 Drive 上的備份一致，清除「尚未備份」旗標
+      await PreferencesService.instance.setHasUnbackedChanges(false);
       await _refreshList();
       return true;
     }
@@ -126,3 +135,11 @@ class BackupNotifier extends _$BackupNotifier {
     }
   }
 }
+
+// ── lastBackupAtProvider ────────────────────────────────────────────────────
+//
+// 讀取本機記錄的「上次成功備份時間」；從未備份過時回傳 null。
+
+@riverpod
+Future<DateTime?> lastBackupAt(Ref ref) =>
+    PreferencesService.instance.getLastBackupAt();

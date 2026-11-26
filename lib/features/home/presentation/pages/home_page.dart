@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
@@ -98,8 +99,70 @@ class AppShell extends StatelessWidget {
 // HomePage
 // ══════════════════════════════════════════════════════════════════════════════
 
-class HomePage extends ConsumerWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
+
+  /// 僅供測試使用：重置 once-per-session 旗標，讓每個測試案例都能獨立驗證提醒邏輯
+  @visibleForTesting
+  static void resetBackupReminderForTesting() {
+    _HomePageState._backupReminderShownThisSession = false;
+  }
+
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends ConsumerState<HomePage> {
+  /// 整個 App 執行期間只提醒一次，避免分頁切換回首頁時重複彈出
+  static bool _backupReminderShownThisSession = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _maybeShowBackupReminder());
+  }
+
+  /// 若有尚未備份的新增/修改資料，提醒使用者手動備份
+  Future<void> _maybeShowBackupReminder() async {
+    if (_backupReminderShownThisSession || !mounted) return;
+    _backupReminderShownThisSession = true;
+
+    final hasChanges =
+        await PreferencesService.instance.getHasUnbackedChanges();
+    if (!hasChanges || !mounted) return;
+
+    final lastBackupAt = await PreferencesService.instance.getLastBackupAt();
+    if (!mounted) return;
+
+    final l10n = AppLocalizations.of(context);
+    final content = lastBackupAt == null
+        ? l10n.backupReminderNeverContent
+        : l10n.backupReminderDaysContent(
+            DateTime.now().difference(lastBackupAt).inDays);
+
+    final goBackup = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.cloud_upload_outlined,
+            size: 40, color: Colors.orange),
+        title: Text(l10n.backupReminderTitle),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.backupReminderLater),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.backupReminderNow),
+          ),
+        ],
+      ),
+    );
+
+    if (goBackup == true && mounted) context.push('/backup');
+  }
 
   void _showCountryBreakdown(
       BuildContext context, List<MarkerEntity> markers, AppLocalizations l10n) {
@@ -295,7 +358,7 @@ class HomePage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final summaryAsync = ref.watch(travelSummaryProvider);
     final markersAsync = ref.watch(markerNotifierProvider);

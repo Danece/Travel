@@ -6,7 +6,7 @@ part of 'excel_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$excelNotifierHash() => r'43f51cae394c000e7aa269493a9cdc610a113ed5';
+String _$excelNotifierHash() => r'e511a5ba3eb099622589d44e9ea679068c34aedb';
 
 /// See also [ExcelNotifier].
 @ProviderFor(ExcelNotifier)

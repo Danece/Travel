@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/services/preferences_service.dart';
 import '../../../marker/data/datasources/marker_local_datasource_impl.dart';
 import '../../../marker/data/repositories/marker_repository_impl.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
@@ -59,9 +60,10 @@ class ExcelNotifier extends _$ExcelNotifier {
       () => ImportFromExcel(_buildRepo()).call(bytes),
     );
 
-    // 匯入完成後通知 markerNotifier 刷新列表
+    // 匯入完成後通知 markerNotifier 刷新列表，並標記有尚未備份的資料
     if (result is AsyncData) {
       ref.invalidate(markerNotifierProvider);
+      await PreferencesService.instance.setHasUnbackedChanges(true);
     }
 
     state = result.when(

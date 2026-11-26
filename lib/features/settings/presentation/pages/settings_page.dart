@@ -4,9 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
-import '../../../../core/services/google_auth_service.dart';
 import '../../../../core/utils/country_flag.dart';
-import '../../../backup/presentation/providers/backup_provider.dart';
 import '../providers/settings_provider.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -134,31 +132,7 @@ class SettingsPage extends ConsumerWidget {
 
               const Divider(indent: 16, endIndent: 16, height: 24),
 
-              // ── 3. 備份 ────────────────────────────────────────────────
-              _SectionHeader(l10n.backup),
-              ListTile(
-                leading: const Icon(Icons.schedule_outlined),
-                title: Text(l10n.autoBackupFrequency),
-                trailing: _FrequencyDropdown(
-                  value: settings.backupFrequency,
-                  l10n: l10n,
-                  onChanged: (v) => ref
-                      .read(settingsNotifierProvider.notifier)
-                      .setBackupFrequency(v),
-                ),
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.backup_outlined),
-                title: Text(l10n.autoBackup),
-                subtitle: Text(l10n.autoBackupSubtitle),
-                value: settings.autoBackup,
-                onChanged: (newValue) => _onAutoBackupChanged(
-                    newValue, context, ref, settings.autoBackup, l10n),
-              ),
-
-              const Divider(indent: 16, endIndent: 16, height: 24),
-
-              // ── 4. 資料工具 ──────────────────────────────────────────────
+              // ── 3. 資料工具 ──────────────────────────────────────────────
               _SectionHeader(l10n.dataTools),
               ListTile(
                 leading: const Icon(Icons.table_chart_outlined),
@@ -177,7 +151,7 @@ class SettingsPage extends ConsumerWidget {
 
               const Divider(indent: 16, endIndent: 16, height: 24),
 
-              // ── 5. 預設值 ──────────────────────────────────────────────
+              // ── 4. 預設值 ──────────────────────────────────────────────
               _SectionHeader(l10n.defaults),
               ListTile(
                 leading: const Icon(Icons.flag_outlined),
@@ -194,7 +168,7 @@ class SettingsPage extends ConsumerWidget {
 
               const Divider(indent: 16, endIndent: 16, height: 24),
 
-              // ── 6. 關於 ────────────────────────────────────────────────
+              // ── 5. 關於 ────────────────────────────────────────────────
               _SectionHeader(l10n.about),
               _AboutSection(l10n: l10n),
             ],
@@ -221,73 +195,6 @@ class SettingsPage extends ConsumerWidget {
     }
   }
 
-  void _onAutoBackupChanged(bool newValue, BuildContext context, WidgetRef ref,
-      bool currentValue, AppLocalizations l10n) {
-    if (!newValue || GoogleAuthService.instance.isSignedIn) {
-      ref.read(settingsNotifierProvider.notifier).toggleAutoBackup();
-      return;
-    }
-    showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.cloud_sync_outlined, size: 40),
-        title: Text(l10n.needGoogleSignIn),
-        content: Text(l10n.needGoogleSignInContent),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.signIn),
-          ),
-        ],
-      ),
-    ).then((confirmed) async {
-      if (confirmed != true || !context.mounted) return;
-      final account = await GoogleAuthService.instance.signIn();
-      if (account != null && context.mounted) {
-        ref.read(settingsNotifierProvider.notifier).toggleAutoBackup();
-        ref.invalidate(backupNotifierProvider);
-      }
-    });
-  }
-}
-
-// ── 自動備份頻率下拉選單 ──────────────────────────────────────────────────────────
-
-class _FrequencyDropdown extends StatelessWidget {
-  const _FrequencyDropdown({
-    required this.value,
-    required this.onChanged,
-    required this.l10n,
-  });
-
-  final String value;
-  final ValueChanged<String> onChanged;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final options = {
-      'off': l10n.freqOff,
-      'daily': l10n.freqDaily,
-      'weekly': l10n.freqWeekly,
-      'monthly': l10n.freqMonthly,
-    };
-
-    return DropdownButton<String>(
-      value: value,
-      underline: const SizedBox.shrink(),
-      items: options.entries
-          .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-          .toList(),
-      onChanged: (v) {
-        if (v != null) onChanged(v);
-      },
-    );
-  }
 }
 
 // ── 預設國家下拉選單 ──────────────────────────────────────────────────────────────

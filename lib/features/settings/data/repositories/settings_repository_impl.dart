@@ -18,17 +18,13 @@ class SettingsRepositoryImpl implements SettingsRepository {
     final results = await Future.wait([
       _prefs.getThemeMode(),
       _prefs.getLocale(),
-      _prefs.getAutoBackup(),
-      _prefs.getAutoBackupFrequency(),
       _prefs.getDefaultCountry(),
     ]);
 
     return AppSettingsEntity(
       themeMode: results[0] as dynamic,        // ThemeMode
       locale: results[1] as String,
-      autoBackup: results[2] as bool,
-      backupFrequency: results[3] as String,
-      defaultCountry: results[4] as String,
+      defaultCountry: results[2] as String,
     );
   }
 
@@ -38,8 +34,6 @@ class SettingsRepositoryImpl implements SettingsRepository {
     await Future.wait([
       _prefs.setThemeMode(settings.themeMode),
       _prefs.setLocale(settings.locale),
-      _prefs.setAutoBackup(settings.autoBackup),
-      _prefs.setAutoBackupFrequency(settings.backupFrequency),
       _prefs.setDefaultCountry(settings.defaultCountry),
     ]);
   }

@@ -9,9 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 // 管理的鍵值：
 //   settings_theme_mode          → ThemeMode（int index）
 //   settings_locale              → String（例：'zh-TW'）
-//   settings_auto_backup         → bool
-//   settings_backup_frequency    → String（'off' | 'daily' | 'weekly' | 'monthly'）
 //   settings_default_country     → String（countryNameMap 英文鍵；空字串表示未設定）
+//   backup_last_backup_at        → String（ISO8601，上次成功備份時間；null 表示從未備份）
+//   backup_has_unbacked_changes  → bool（是否有新增/修改但尚未備份的資料）
 
 class PreferencesService {
   PreferencesService._();
@@ -23,10 +23,10 @@ class PreferencesService {
 
   static const _keyThemeMode = 'settings_theme_mode';
   static const _keyLocale = 'settings_locale';
-  static const _keyAutoBackup = 'settings_auto_backup';
-  static const _keyAutoBackupFrequency = 'settings_backup_frequency';
   static const _keyColorVariant = 'settings_color_variant';
   static const _keyDefaultCountry = 'settings_default_country';
+  static const _keyLastBackupAt = 'backup_last_backup_at';
+  static const _keyHasUnbackedChanges = 'backup_has_unbacked_changes';
 
   // ── 取得快取的 SharedPreferences 實例 ─────────────────────────────────────
 
@@ -67,39 +67,6 @@ class PreferencesService {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // 自動備份開關
-  // ══════════════════════════════════════════════════════════════════════════
-
-  /// 讀取自動備份是否開啟；預設 true
-  Future<bool> getAutoBackup() async {
-    final prefs = await _prefs;
-    return prefs.getBool(_keyAutoBackup) ?? true;
-  }
-
-  /// 儲存自動備份開關
-  Future<void> setAutoBackup(bool enabled) async {
-    final prefs = await _prefs;
-    await prefs.setBool(_keyAutoBackup, enabled);
-  }
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // 自動備份頻率 autoBackupFrequency
-  // ══════════════════════════════════════════════════════════════════════════
-
-  /// 讀取備份頻率代碼；預設 'off'
-  /// 可用值：'off' | 'daily' | 'weekly' | 'monthly'
-  Future<String> getAutoBackupFrequency() async {
-    final prefs = await _prefs;
-    return prefs.getString(_keyAutoBackupFrequency) ?? 'off';
-  }
-
-  /// 儲存備份頻率代碼
-  Future<void> setAutoBackupFrequency(String frequency) async {
-    final prefs = await _prefs;
-    await prefs.setString(_keyAutoBackupFrequency, frequency);
-  }
-
-  // ══════════════════════════════════════════════════════════════════════════
   // 色彩方案 colorVariant
   // ══════════════════════════════════════════════════════════════════════════
 
@@ -129,5 +96,39 @@ class PreferencesService {
   Future<void> setDefaultCountry(String country) async {
     final prefs = await _prefs;
     await prefs.setString(_keyDefaultCountry, country);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 上次備份時間 lastBackupAt
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 讀取上次成功備份的時間；從未備份過時回傳 null
+  Future<DateTime?> getLastBackupAt() async {
+    final prefs = await _prefs;
+    final raw = prefs.getString(_keyLastBackupAt);
+    if (raw == null) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  /// 儲存上次成功備份的時間
+  Future<void> setLastBackupAt(DateTime time) async {
+    final prefs = await _prefs;
+    await prefs.setString(_keyLastBackupAt, time.toIso8601String());
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 是否有尚未備份的新增/修改資料 hasUnbackedChanges
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 讀取是否有新增/修改但尚未備份的資料；預設 false
+  Future<bool> getHasUnbackedChanges() async {
+    final prefs = await _prefs;
+    return prefs.getBool(_keyHasUnbackedChanges) ?? false;
+  }
+
+  /// 標記／清除「有尚未備份的資料」狀態
+  Future<void> setHasUnbackedChanges(bool value) async {
+    final prefs = await _prefs;
+    await prefs.setBool(_keyHasUnbackedChanges, value);
   }
 }

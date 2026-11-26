@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/services/preferences_service.dart';
 import '../../data/datasources/marker_local_datasource_impl.dart';
 import '../../data/repositories/marker_repository_impl.dart';
 import '../../domain/entities/marker_entity.dart';
@@ -67,18 +68,21 @@ class MarkerNotifier extends _$MarkerNotifier {
       weatherIcon: weatherIcon,
     );
     await SaveMarker(repo).call(marker);
+    await PreferencesService.instance.setHasUnbackedChanges(true);
     ref.invalidateSelf();
   }
 
   Future<void> edit(MarkerEntity marker) async {
     final repo = ref.read(markerRepositoryProvider);
     await UpdateMarker(repo).call(marker);
+    await PreferencesService.instance.setHasUnbackedChanges(true);
     ref.invalidateSelf();
   }
 
   Future<void> remove(String id) async {
     final repo = ref.read(markerRepositoryProvider);
     await DeleteMarker(repo).call(id);
+    await PreferencesService.instance.setHasUnbackedChanges(true);
     ref.invalidateSelf();
   }
 

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/google_auth_service.dart';
-import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../providers/backup_provider.dart';
 
@@ -21,7 +20,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final backupAsync = ref.watch(backupNotifierProvider);
-    final settingsAsync = ref.watch(settingsNotifierProvider);
+    final lastBackupAsync = ref.watch(lastBackupAtProvider);
     final account = GoogleAuthService.instance.currentUser;
     final isSignedIn = account != null;
 
@@ -56,19 +55,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
           const SizedBox(height: 20),
 
-          // ── 2. 自動備份頻率 ──────────────────────────────────────────────
+          // ── 2. 上次備份狀態 ──────────────────────────────────────────────
           if (isSignedIn)
-            settingsAsync.when(
-              loading: () => const SizedBox.shrink(),
-              error: (_, __) => const SizedBox.shrink(),
-              data: (settings) => _FrequencyCard(
-                value: settings.backupFrequency,
-                l10n: l10n,
-                onChanged: (v) => ref
-                    .read(settingsNotifierProvider.notifier)
-                    .setBackupFrequency(v),
-              ),
-            ),
+            _LastBackupStatusCard(lastBackupAsync: lastBackupAsync, l10n: l10n),
 
           if (isSignedIn) const SizedBox(height: 20),
 
@@ -392,56 +381,44 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
-// ── 自動備份頻率卡 ──────────────────────────────────────────────────────────────
+// ── 上次備份狀態卡 ────────────────────────────────────────────────────────────
 
-class _FrequencyCard extends StatelessWidget {
-  const _FrequencyCard({
-    required this.value,
-    required this.onChanged,
+class _LastBackupStatusCard extends StatelessWidget {
+  const _LastBackupStatusCard({
+    required this.lastBackupAsync,
     required this.l10n,
   });
 
-  final String value;
-  final ValueChanged<String> onChanged;
+  final AsyncValue<DateTime?> lastBackupAsync;
   final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
-    final options = {
-      'off': l10n.freqOff,
-      'daily': l10n.freqDaily,
-      'weekly': l10n.freqWeekly,
-      'monthly': l10n.freqMonthly,
-    };
+    final statusText = lastBackupAsync.when(
+      loading: () => '…',
+      error: (_, __) => l10n.lastBackupNever,
+      data: (time) {
+        if (time == null) return l10n.lastBackupNever;
+        final days = DateTime.now().difference(time).inDays;
+        return l10n.lastBackupDaysAgo(days);
+      },
+    );
 
     return Card(
       shape:
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            Icon(Icons.schedule_outlined,
+            Icon(Icons.history_outlined,
                 color: Theme.of(context).colorScheme.primary, size: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                l10n.autoBackupFrequency,
+                statusText,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
-            ),
-            DropdownButton<String>(
-              value: value,
-              underline: const SizedBox.shrink(),
-              items: options.entries
-                  .map((e) => DropdownMenuItem(
-                        value: e.key,
-                        child: Text(e.value),
-                      ))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) onChanged(v);
-              },
             ),
           ],
         ),
