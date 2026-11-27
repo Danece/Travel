@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
@@ -773,7 +774,11 @@ class _RecentMarkerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasPhoto = marker.photoPaths.isNotEmpty;
-    final firstPhoto = hasPhoto ? marker.photoPaths.first : null;
+    final rawFirstPhoto = hasPhoto ? marker.photoPaths.first : null;
+    // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑
+    final firstPhoto = rawFirstPhoto != null
+        ? PhotoPathResolver.resolve(rawFirstPhoto)
+        : null;
 
     return GestureDetector(
       onTap: onTap,

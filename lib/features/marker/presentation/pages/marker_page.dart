@@ -7,6 +7,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
 import '../../domain/entities/marker_entity.dart';
@@ -683,14 +684,21 @@ class _Thumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑，
+    // 再補上 existsSync 保護（原本只靠 errorBuilder 接住錯誤）
+    final resolvedPath =
+        photoPath != null ? PhotoPathResolver.resolve(photoPath!) : null;
+    final fileExists =
+        resolvedPath != null && File(resolvedPath).existsSync();
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
         width: 60,
         height: 60,
-        child: photoPath != null
+        child: fileExists
             ? Image.file(
-                File(photoPath!),
+                File(resolvedPath),
                 width: 60,
                 height: 60,
                 fit: BoxFit.cover,

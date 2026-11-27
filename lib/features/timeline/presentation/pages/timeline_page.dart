@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/create_marker_page.dart';
@@ -526,8 +527,12 @@ class _CardThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photoPath =
+    final rawPhotoPath =
         marker.photoPaths.isNotEmpty ? marker.photoPaths.first : null;
+    // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑
+    final photoPath = rawPhotoPath != null
+        ? PhotoPathResolver.resolve(rawPhotoPath)
+        : null;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
