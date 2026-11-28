@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../features/marker/domain/entities/marker_category.dart';
 import '../../features/marker/domain/entities/marker_entity.dart';
 import '../utils/country_flag.dart';
+import '../utils/photo_path_resolver.dart';
 import 'weather_icon_widget.dart';
 
 // ── 旅遊分享卡片 ──────────────────────────────────────────────────────────────────
@@ -26,8 +27,12 @@ class ShareCardWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final category = MarkerCategory.fromString(marker.category);
-    final photoPath =
+    final rawPhotoPath =
         marker.photoPaths.isNotEmpty ? marker.photoPaths.first : null;
+    // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑
+    final photoPath = rawPhotoPath != null
+        ? PhotoPathResolver.resolve(rawPhotoPath)
+        : null;
 
     return SizedBox(
       width: cardWidth,

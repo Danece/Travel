@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/weather_service.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/photo_path_resolver.dart';
+import '../../../../core/utils/photo_storage.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/entities/marker_category.dart';
@@ -85,21 +85,6 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
       '${date.month.toString().padLeft(2, '0')}/'
       '${date.day.toString().padLeft(2, '0')}';
 
-  Future<String> _copyToDocuments(XFile xfile) async {
-    final docsDir = await getApplicationDocumentsDirectory();
-    final photosDir = Directory(p.join(docsDir.path, 'photos'));
-    if (!photosDir.existsSync()) {
-      await photosDir.create(recursive: true);
-    }
-    final ext = p.extension(xfile.name).isNotEmpty
-        ? p.extension(xfile.name)
-        : '.jpg';
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}$ext';
-    final destPath = p.join(photosDir.path, fileName);
-    await File(xfile.path).copy(destPath);
-    return destPath;
-  }
-
   void _showPhotoSourcePicker() {
     final l10n = AppLocalizations.of(context);
     if (_photoPaths.length >= _kMaxPhotos) {
@@ -162,7 +147,8 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
     final toAdd = files.take(remaining).toList();
     final copied = <String>[];
     for (final xfile in toAdd) {
-      copied.add(await _copyToDocuments(xfile));
+      // 共用的照片寫入邏輯，輸出格式（絕對路徑）與行為完全不變
+      copied.add(await PhotoStorage.copyToPhotos(xfile));
     }
 
     if (!mounted) return;
@@ -181,7 +167,8 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
     final xfile = await _picker.pickImage(source: ImageSource.camera);
     if (xfile == null || !mounted) return;
 
-    final destPath = await _copyToDocuments(xfile);
+    // 共用的照片寫入邏輯，輸出格式（絕對路徑）與行為完全不變
+    final destPath = await PhotoStorage.copyToPhotos(xfile);
     if (!mounted) return;
     setState(() => _photoPaths.add(destPath));
   }
@@ -914,13 +901,17 @@ class _PhotoCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 新增情境下檔案剛寫入，解析結果等同原路徑、沒有副作用；
+    // 統一都走 PhotoPathResolver，讓所有照片顯示路徑一致，之後不會漏改
+    final resolvedPath = PhotoPathResolver.resolve(path);
+
     return Stack(
       fit: StackFit.expand,
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: Image.file(
-            File(path),
+            File(resolvedPath),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => Container(
               color: Colors.grey[200],
