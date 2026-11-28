@@ -1,6 +1,8 @@
 # ── Flutter ──────────────────────────────────────────────────────────────────
 -keep class io.flutter.** { *; }
 -keep class io.flutter.plugins.** { *; }
+# Flutter 引擎的 deferred components 引用 Play Core，但本專案未使用該功能
+-dontwarn com.google.android.play.core.**
 
 # ── Google Sign-In ────────────────────────────────────────────────────────────
 -keep class com.google.android.gms.auth.** { *; }
