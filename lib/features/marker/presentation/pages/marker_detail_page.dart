@@ -11,6 +11,7 @@ import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
+import '../../../../core/utils/photo_storage.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
 import '../../domain/entities/marker_entity.dart';
@@ -56,21 +57,6 @@ class _MarkerDetailPageState extends ConsumerState<MarkerDetailPage> {
       '${d.month.toString().padLeft(2, '0')}/'
       '${d.day.toString().padLeft(2, '0')}';
 
-  Future<String> _copyToDocuments(XFile xfile) async {
-    final docsDir = await getApplicationDocumentsDirectory();
-    final photosDir = Directory(p.join(docsDir.path, 'photos'));
-    if (!photosDir.existsSync()) {
-      await photosDir.create(recursive: true);
-    }
-    final ext = p.extension(xfile.name).isNotEmpty
-        ? p.extension(xfile.name)
-        : '.jpg';
-    final dest = p.join(
-        photosDir.path, '${DateTime.now().millisecondsSinceEpoch}$ext');
-    await File(xfile.path).copy(dest);
-    return dest;
-  }
-
   Future<void> _openInMaps() async {
     final lat = _marker.latitude;
     final lng = _marker.longitude;
@@ -103,7 +89,8 @@ class _MarkerDetailPageState extends ConsumerState<MarkerDetailPage> {
     try {
       final copied = <String>[];
       for (final xfile in files.take(remaining)) {
-        copied.add(await _copyToDocuments(xfile));
+        // 共用的照片寫入邏輯，輸出格式（絕對路徑）與行為完全不變
+        copied.add(await PhotoStorage.copyToPhotos(xfile));
       }
 
       final updated = _marker.copyWith(
