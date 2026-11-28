@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
 import '../../domain/entities/marker_entity.dart';
@@ -145,9 +146,23 @@ class _MarkerDetailPageState extends ConsumerState<MarkerDetailPage> {
     );
     if (confirmed != true || !mounted) return;
 
-    final newPaths = List<String>.from(_marker.photoPaths)..removeAt(index);
+    // 以「解析後路徑」比對要刪除的項目，資料庫仍以原始儲存字串移除該筆，
+    // 避免舊路徑／新路徑不一致導致刪不掉或刪錯
+    final targetRaw = _marker.photoPaths[index];
+    final targetResolved = PhotoPathResolver.resolve(targetRaw);
+
+    final newPaths = List<String>.from(_marker.photoPaths);
+    final matchIndex = newPaths.indexWhere(
+        (raw) => PhotoPathResolver.resolve(raw) == targetResolved);
+    newPaths.removeAt(matchIndex >= 0 ? matchIndex : index);
+
     final updated = _marker.copyWith(photoPaths: newPaths);
     await ref.read(markerNotifierProvider.notifier).edit(updated);
+
+    // 實體刪檔：僅在解析後路徑確實位於 photos 資料夾內才刪除檔案，
+    // 不在 photos 資料夾內則只移除資料庫記錄，不動任何實體檔案
+    await _deletePhotoFileIfInPhotosDir(targetResolved);
+
     if (!mounted) return;
     setState(() {
       _marker = updated;
@@ -156,6 +171,28 @@ class _MarkerDetailPageState extends ConsumerState<MarkerDetailPage> {
         _pageController.jumpToPage(_photoIndex);
       }
     });
+  }
+
+  /// 僅在 [resolvedPath] 確實位於目前裝置的 photos 資料夾內時才刪除實體檔案，
+  /// 避免誤刪 photos 資料夾以外的任何檔案。刪檔失敗不應擋住使用者的操作
+  /// （資料庫已更新），任何例外都靜默略過。
+  Future<void> _deletePhotoFileIfInPhotosDir(String resolvedPath) async {
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final photosDir = p.join(docsDir.path, 'photos');
+      final normalizedPhotosDir = p.normalize(photosDir);
+      final normalizedTarget = p.normalize(resolvedPath);
+
+      final isInsidePhotosDir =
+          normalizedTarget == normalizedPhotosDir ||
+              p.isWithin(normalizedPhotosDir, normalizedTarget);
+      if (!isInsidePhotosDir) return;
+
+      final file = File(normalizedTarget);
+      if (file.existsSync()) await file.delete();
+    } catch (_) {
+      // 刪檔失敗不中斷流程，資料庫記錄已於上方正確更新
+    }
   }
 
   Future<void> _goToEdit() async {
@@ -331,18 +368,22 @@ class _PhotoSection extends StatelessWidget {
             controller: pageController,
             itemCount: photos.length,
             onPageChanged: onPageChanged,
-            itemBuilder: (_, i) => GestureDetector(
-              onTap: () => onTapPhoto(i),
-              onLongPress: () => onLongPressPhoto(i),
-              child: File(photos[i]).existsSync()
-                  ? Image.file(
-                      File(photos[i]),
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      errorBuilder: (_, __, ___) => _brokenImage(),
-                    )
-                  : _brokenImage(),
-            ),
+            itemBuilder: (_, i) {
+              // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑
+              final resolvedPath = PhotoPathResolver.resolve(photos[i]);
+              return GestureDetector(
+                onTap: () => onTapPhoto(i),
+                onLongPress: () => onLongPressPhoto(i),
+                child: File(resolvedPath).existsSync()
+                    ? Image.file(
+                        File(resolvedPath),
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        errorBuilder: (_, __, ___) => _brokenImage(),
+                      )
+                    : _brokenImage(),
+              );
+            },
           ),
           Positioned(
             right: 12,
@@ -1203,6 +1244,9 @@ class _PhotoViewerPage extends StatefulWidget {
 class _PhotoViewerPageState extends State<_PhotoViewerPage> {
   late final PageController _ctrl;
   late int _index;
+  // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑，
+  // 後續渲染與 existsSync 判斷一律使用解析後的路徑
+  late final List<String> _resolvedPhotos;
   late final List<bool> _fileExists;
 
   @override
@@ -1210,7 +1254,8 @@ class _PhotoViewerPageState extends State<_PhotoViewerPage> {
     super.initState();
     _index = widget.initialIndex;
     _ctrl = PageController(initialPage: widget.initialIndex);
-    _fileExists = widget.photos.map((p) => File(p).existsSync()).toList();
+    _resolvedPhotos = PhotoPathResolver.resolveAll(widget.photos);
+    _fileExists = _resolvedPhotos.map((path) => File(path).existsSync()).toList();
   }
 
   @override
@@ -1256,7 +1301,7 @@ class _PhotoViewerPageState extends State<_PhotoViewerPage> {
             minScale: 0.5,
             maxScale: 5.0,
             child: Center(
-              child: Image.file(File(widget.photos[i]), fit: BoxFit.contain),
+              child: Image.file(File(_resolvedPhotos[i]), fit: BoxFit.contain),
             ),
           );
         },

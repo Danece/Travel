@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_capitals.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/marker_detail_page.dart';
 import '../providers/map_provider.dart';
@@ -709,6 +710,15 @@ class _MarkerInfoCard extends StatelessWidget {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final cs = Theme.of(context).colorScheme;
 
+    // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑，
+    // 並補上 existsSync 保護（原本只靠 errorBuilder 接住錯誤）
+    final rawPhotoPath =
+        entity.photoPaths.isNotEmpty ? entity.photoPaths.first : null;
+    final resolvedPhotoPath =
+        rawPhotoPath != null ? PhotoPathResolver.resolve(rawPhotoPath) : null;
+    final hasPhoto =
+        resolvedPhotoPath != null && File(resolvedPhotoPath).existsSync();
+
     return Material(
       elevation: 8,
       shadowColor: Colors.black38,
@@ -744,9 +754,9 @@ class _MarkerInfoCard extends StatelessWidget {
                     child: SizedBox(
                       width: 72,
                       height: 72,
-                      child: entity.photoPaths.isNotEmpty
+                      child: hasPhoto
                           ? Image.file(
-                              File(entity.photoPaths.first),
+                              File(resolvedPhotoPath),
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) =>
                                   _photoPlaceholder(context),
