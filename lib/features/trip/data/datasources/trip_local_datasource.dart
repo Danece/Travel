@@ -28,6 +28,10 @@ abstract interface class TripLocalDatasource {
 
   /// 回傳受影響筆數（0 表示找不到）
   Future<int> updateStop(TripStopModel stop);
+
+  /// 單一 transaction 內：讀取目前 day_index → Day 改變時計算新那一天最後的位置 → 寫入。
+  /// 找不到地點時回傳 null（不寫入任何資料）。
+  Future<TripStopModel?> updateStopMovingDay(TripStopModel stop);
   Future<void> deleteStop(String stopId);
   Future<void> reorderStops(String tripId, int dayIndex, List<String> orderedIds);
   Future<List<TripStopModel>> getStopsByTrip(String tripId);

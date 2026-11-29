@@ -107,6 +107,41 @@ class TripLocalDatasourceImpl implements TripLocalDatasource {
     );
   }
 
+  /// 讀取、計算位置、寫入都在同一個 transaction 內，
+  /// 兩個同時移到同一天的地點不會拿到相同的 sort_order
+  @override
+  Future<TripStopModel?> updateStopMovingDay(TripStopModel stop) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final stored = await txn.query(
+        TripStopTable.tableName,
+        columns: [TripStopTable.colDayIndex],
+        where: '${TripStopTable.colId} = ?',
+        whereArgs: [stop.entity.id],
+        limit: 1,
+      );
+      if (stored.isEmpty) return null; // 地點已不存在
+
+      var placed = stop;
+      final storedDay = stored.first[TripStopTable.colDayIndex]! as int;
+      if (storedDay != stop.entity.dayIndex) {
+        // 此地點目前還在舊的那一天，所以不會被算進新那一天的最大值
+        final next = await _maxSortOrder(
+                txn, stop.entity.tripId, stop.entity.dayIndex) +
+            1;
+        placed = TripStopModel(stop.entity.copyWith(sortOrder: next));
+      }
+
+      await txn.update(
+        TripStopTable.tableName,
+        placed.toMap(),
+        where: '${TripStopTable.colId} = ?',
+        whereArgs: [stop.entity.id],
+      );
+      return placed;
+    });
+  }
+
   @override
   Future<void> deleteStop(String stopId) async {
     final db = await _db;

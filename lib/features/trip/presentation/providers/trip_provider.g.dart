@@ -493,7 +493,7 @@ class _TripExpensesProviderElement
   String get tripId => (origin as TripExpensesProvider).tripId;
 }
 
-String _$tripNotifierHash() => r'2f7d1b5cba4db479ad78fddc6c13429f3455dfb6';
+String _$tripNotifierHash() => r'6c3b9f8cf4f755b62e10d4262e5fd7f9a8ec9ff5';
 
 /// See also [TripNotifier].
 @ProviderFor(TripNotifier)

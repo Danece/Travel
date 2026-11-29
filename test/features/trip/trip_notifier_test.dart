@@ -16,6 +16,7 @@ import 'package:travel_mark/core/services/preferences_service.dart';
 import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
 import 'package:travel_mark/features/trip/data/datasources/trip_local_datasource_impl.dart';
 import 'package:travel_mark/features/trip/data/repositories/trip_repository_impl.dart';
+import 'package:travel_mark/features/trip/domain/entities/trip_stop_entity.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 
 void main() {
@@ -137,6 +138,28 @@ void main() {
 
     await notifier().deleteStop(tripId: trip.id, stopId: a);
     await expectLater(notifier().updateStop(moved), throwsStateError);
+  });
+
+  test('updateStop：同時把兩個地點移到同一天，sort_order 不重複且排在最後', () async {
+    final trip = await notifier().createTrip(
+        name: 't', startDate: DateTime(2026, 12, 1), endDate: DateTime(2026, 12, 2));
+    Future<TripStopEntity> add(int day, String name) => notifier().addStop(
+        tripId: trip.id, dayIndex: day, name: name, latitude: 1, longitude: 2);
+    final a = await add(0, 'a');
+    final b = await add(0, 'b');
+    await add(1, 'x');
+
+    await Future.wait([
+      notifier().updateStop(a.copyWith(dayIndex: 1)),
+      notifier().updateStop(b.copyWith(dayIndex: 1)),
+    ]);
+
+    final day2 = (await container.read(tripRepositoryProvider).getStopsByTrip(trip.id))
+        .where((s) => s.dayIndex == 1)
+        .toList();
+    final orders = day2.map((s) => s.sortOrder).toList();
+    expect(orders.toSet(), hasLength(3), reason: 'sort_order 不可重複：$orders');
+    expect(day2.first.name, 'x', reason: '原本的地點仍在最前，移入的排在後面');
   });
 
   test('f-2. 從標記加入但全部被略過（沒有實際異動）時不設定旗標', () async {

@@ -81,6 +81,16 @@ class FakeTripRepository implements TripRepository {
   }
 
   @override
+  Future<TripStopEntity> updateStopMovingDay(TripStopEntity stop) async {
+    final stored = stops[stop.id];
+    if (stored == null) throw StateError('找不到地點 ${stop.id}');
+    final placed = stored.dayIndex == stop.dayIndex
+        ? stop
+        : stop.copyWith(sortOrder: _nextOrder(stop.tripId, stop.dayIndex));
+    return stops[stop.id] = placed;
+  }
+
+  @override
   Future<void> deleteStop(String stopId) async => stops.remove(stopId);
 
   @override

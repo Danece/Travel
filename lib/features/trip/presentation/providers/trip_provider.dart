@@ -159,21 +159,11 @@ class TripNotifier extends _$TripNotifier {
 
   /// 更新地點。若所在 Day 改變，排到新那一天的最後（忽略傳入的 sortOrder）；
   /// 地點已不存在時拋出 StateError。回傳實際寫入的內容。
+  /// 「讀取目前 Day → 計算新位置 → 寫入」由 repository 在同一個 transaction 內完成。
   Future<TripStopEntity> updateStop(TripStopEntity stop) async {
-    final current = await _repo.getStopsByTrip(stop.tripId);
-    final stored = current.where((s) => s.id == stop.id).firstOrNull;
-    if (stored == null) throw StateError('找不到地點 ${stop.id}');
-
-    var toSave = stop;
-    if (stored.dayIndex != stop.dayIndex) {
-      final lastInNewDay = current
-          .where((s) => s.dayIndex == stop.dayIndex && s.id != stop.id)
-          .fold<int>(-1, (m, s) => s.sortOrder > m ? s.sortOrder : m);
-      toSave = stop.copyWith(sortOrder: lastInNewDay + 1);
-    }
-    await _repo.updateStop(toSave);
+    final saved = await _repo.updateStopMovingDay(stop);
     await _afterWrite(stop.tripId, stops: true);
-    return toSave;
+    return saved;
   }
 
   /// 刪除地點；關聯的花費 stop_id 會被設為 NULL，所以花費也要重新整理

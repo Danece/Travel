@@ -224,6 +224,68 @@ void main() {
       expect(day0.map((s) => s.id), ['c', 'a', 'b'], reason: '失敗時順序不變');
     });
 
+    group('updateStopMovingDay（transaction 內移動到新 Day）', () {
+      /// 某天的 sort_order（依順序）
+      Future<List<int>> orders(int day) async => [
+            for (final s in await repo.getStopsByTrip('t1'))
+              if (s.dayIndex == day) s.sortOrder,
+          ];
+
+      setUp(() async {
+        await repo.addStop(stop('a', 't1')); // Day 1: a
+        await repo.addStop(stop('b', 't1')); // Day 1: b
+        for (final id in ['x', 'y', 'z']) {
+          await repo.addStop(stop(id, 't1', day: 1)); // Day 2: x y z
+        }
+      });
+
+      test('移到新 Day：排在最後，該天 sort_order 不重複', () async {
+        final a = (await repo.getStopsByTrip('t1')).firstWhere((s) => s.id == 'a');
+
+        final moved = await repo.updateStopMovingDay(
+            a.copyWith(dayIndex: 1, sortOrder: 0, name: '改名'));
+
+        expect(moved.sortOrder, 3, reason: '傳入的 sortOrder 被忽略，排在 x y z 之後');
+        final day2 = (await repo.getStopsByTrip('t1')).where((s) => s.dayIndex == 1);
+        expect(day2.map((s) => s.id), ['x', 'y', 'z', 'a']);
+        expect(day2.last.name, '改名', reason: '其他欄位在同一次寫入中更新');
+        final o = await orders(1);
+        expect(o.toSet(), hasLength(o.length), reason: 'sort_order 不重複');
+        expect(o.last, o.reduce((m, v) => v > m ? v : m), reason: '新地點是最後');
+      });
+
+      test('Day 沒變：sort_order 照傳入值', () async {
+        final b = (await repo.getStopsByTrip('t1')).firstWhere((s) => s.id == 'b');
+        final saved = await repo.updateStopMovingDay(b.copyWith(note: 'x'));
+        expect(saved.sortOrder, b.sortOrder);
+        expect(await orders(0), [0, 1]);
+      });
+
+      test('同時把兩個地點移到同一天：sort_order 不重複且都在最後', () async {
+        final stops = await repo.getStopsByTrip('t1');
+        final a = stops.firstWhere((s) => s.id == 'a');
+        final b = stops.firstWhere((s) => s.id == 'b');
+
+        final results = await Future.wait([
+          repo.updateStopMovingDay(a.copyWith(dayIndex: 1)),
+          repo.updateStopMovingDay(b.copyWith(dayIndex: 1)),
+        ]);
+
+        expect(results.map((s) => s.sortOrder).toSet(), {3, 4});
+        expect(await orders(1), [0, 1, 2, 3, 4]);
+        expect(await orders(0), isEmpty);
+      });
+
+      test('地點不存在 → StateError，不寫入任何資料', () async {
+        final before = await rawRows('trip_stops');
+        await expectLater(
+          repo.updateStopMovingDay(stop('ghost', 't1', day: 1)),
+          throwsStateError,
+        );
+        expect(await rawRows('trip_stops'), equals(before));
+      });
+    });
+
     test('deleteStop：地點刪除，關聯花費保留且 stopId 變為 null', () async {
       await repo.addStop(stop('a', 't1'));
       await repo.addExpense(expense('e1', 't1', stopId: 'a'));

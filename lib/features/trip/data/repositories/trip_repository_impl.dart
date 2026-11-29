@@ -75,6 +75,14 @@ class TripRepositoryImpl implements TripRepository {
   }
 
   @override
+  Future<TripStopEntity> updateStopMovingDay(TripStopEntity stop) async {
+    final placed = await _datasource
+        .updateStopMovingDay(TripStopModel.fromEntity(stop));
+    if (placed == null) throw StateError('找不到地點 ${stop.id}');
+    return placed.toEntity();
+  }
+
+  @override
   Future<void> deleteStop(String stopId) => _datasource.deleteStop(stopId);
 
   @override
