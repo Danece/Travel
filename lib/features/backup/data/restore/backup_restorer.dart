@@ -135,13 +135,16 @@ class BackupRestorer {
     await _cleanup(workDir: prepared.workDirPath, zipPath: prepared.zipPath);
   }
 
-  /// ZIP 項目名稱是否不安全（路徑穿越或絕對路徑）
+  /// ZIP 項目名稱是否不安全：
+  ///   - 任一路徑片段恰好等於 ".."（路徑穿越）
+  ///   - 絕對路徑（/、\ 開頭，或 C: 這類磁碟代號）
+  /// 反斜線視同分隔符。"a..jpg" 這類檔名中含連續句點的合法名稱不算不安全。
+  /// 「解析後落在目標資料夾之外」由呼叫端以 p.isWithin 另外檢查。
   @visibleForTesting
   static bool isUnsafeEntryName(String name) {
     final n = name.replaceAll('\\', '/');
-    return n.contains('..') ||
-        n.startsWith('/') ||
-        RegExp(r'^[A-Za-z]:').hasMatch(n);
+    if (n.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(n)) return true;
+    return n.split('/').any((segment) => segment == '..');
   }
 
   /// 只接受 travel_mark.db、manifest.json、photos/ 底下的檔案

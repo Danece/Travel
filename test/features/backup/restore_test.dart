@@ -500,14 +500,38 @@ void main() {
       r'\windows\x',
       'C:/x',
       r'D:\x',
-      'photos/a..jpg', // 依規格：檔名含 ".." 一律拒絕
+      r'photos\..\x',
     ]) {
       expect(BackupRestorer.isUnsafeEntryName(bad), isTrue, reason: bad);
     }
-    for (final ok in ['travel_mark.db', 'manifest.json', 'photos/1.jpg',
-        'photos/sub/2.png', 'other/file.txt']) {
+    for (final ok in [
+      'travel_mark.db',
+      'manifest.json',
+      'photos/1.jpg',
+      'photos/sub/2.png',
+      'other/file.txt',
+      // 檔名中含連續句點，但沒有任何片段恰好是 ".."
+      'photos/a..jpg',
+      'photos/..hidden.jpg',
+      'photos/x.../y.jpg',
+      'photos/.../z.jpg',
+    ]) {
       expect(BackupRestorer.isUnsafeEntryName(ok), isFalse, reason: ok);
     }
+  });
+
+  test('h-3. "photos/a..jpg" 這類含連續句點的合法檔名可正常還原', () async {
+    await seedCurrent(markers: 1);
+    source.files['dots'] = zipOf({
+      'travel_mark.db': await buildV4DbBytes(markers: [markerRow('x')]),
+      'photos/a..jpg': text('double-dot'),
+    });
+
+    final result = await restore('dots');
+
+    expect(result.restoredMarkerCount, 1);
+    expect(readPhoto('a..jpg'), 'double-dot');
+    expectTempCleaned();
   });
 
   test('只接受 travel_mark.db、manifest.json、photos/；其他項目忽略', () async {

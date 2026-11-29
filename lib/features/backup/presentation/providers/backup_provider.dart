@@ -127,7 +127,7 @@ class BackupNotifier extends _$BackupNotifier {
 
     if (result is AsyncData<RestoreResult>) {
       // 通知地標 Provider 重新從新 DB 讀取資料
-      // （旅程相關 provider 尚未建立；建立後也要在這裡 invalidate）
+      // （旅程相關 provider 尚未建立，預計在 Step 2 建立；建立後也要在這裡 invalidate）
       ref.invalidate(markerNotifierProvider);
       // 還原後的資料與 Drive 上的備份一致，清除「尚未備份」旗標
       await PreferencesService.instance.setHasUnbackedChanges(false);
