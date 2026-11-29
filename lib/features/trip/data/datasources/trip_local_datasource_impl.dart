@@ -1,0 +1,266 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../../../../core/database/database_helper.dart';
+import '../../../marker/data/datasources/marker_table.dart';
+import '../../domain/entities/trip_status.dart';
+import '../../domain/entities/trip_stop_entity.dart';
+import '../models/trip_expense_model.dart';
+import '../models/trip_model.dart';
+import '../models/trip_stop_model.dart';
+import 'trip_local_datasource.dart';
+import 'trip_tables.dart';
+
+// 注意：本檔對 markers 表只有 getStopsByTrip 的 LEFT JOIN（唯讀），
+// 不得對 markers 做任何 INSERT / UPDATE / DELETE。
+
+class TripLocalDatasourceImpl implements TripLocalDatasource {
+  const TripLocalDatasourceImpl(this._dbHelper);
+  final DatabaseHelper _dbHelper;
+
+  Future<Database> get _db => _dbHelper.database;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 旅程
+  // ══════════════════════════════════════════════════════════════════════════
+
+  @override
+  Future<void> insertTrip(TripModel trip) async {
+    final db = await _db;
+    await db.insert(TripTable.tableName, trip.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.abort);
+  }
+
+  @override
+  Future<int> updateTrip(TripModel trip) async {
+    final db = await _db;
+    return db.update(
+      TripTable.tableName,
+      trip.toMap(),
+      where: '${TripTable.colId} = ?',
+      whereArgs: [trip.entity.id],
+    );
+  }
+
+  /// 只刪 trips 這一列；地點與花費由外鍵 ON DELETE CASCADE 連動刪除
+  @override
+  Future<void> deleteTrip(String id) async {
+    final db = await _db;
+    await db.delete(TripTable.tableName,
+        where: '${TripTable.colId} = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<List<TripModel>> getAllTrips() async {
+    final db = await _db;
+    final rows = await db.query(
+      TripTable.tableName,
+      orderBy: '${TripTable.colStartDate} DESC, ${TripTable.colCreatedAt} DESC',
+    );
+    return rows.map(TripModel.fromMap).toList();
+  }
+
+  @override
+  Future<TripModel?> getTripById(String id) async {
+    final db = await _db;
+    final rows = await db.query(TripTable.tableName,
+        where: '${TripTable.colId} = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : TripModel.fromMap(rows.first);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 地點
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 該天目前最大的 sort_order；沒有地點時為 -1
+  static Future<int> _maxSortOrder(
+      DatabaseExecutor ex, String tripId, int dayIndex) async {
+    final rows = await ex.rawQuery(
+      'SELECT COALESCE(MAX(${TripStopTable.colSortOrder}), -1) AS m '
+      'FROM ${TripStopTable.tableName} '
+      'WHERE ${TripStopTable.colTripId} = ? AND ${TripStopTable.colDayIndex} = ?',
+      [tripId, dayIndex],
+    );
+    return rows.first['m']! as int;
+  }
+
+  @override
+  Future<TripStopModel> insertStopAtEnd(TripStopModel stop) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final next =
+          await _maxSortOrder(txn, stop.entity.tripId, stop.entity.dayIndex) + 1;
+      final placed = TripStopModel(stop.entity.copyWith(sortOrder: next));
+      await txn.insert(TripStopTable.tableName, placed.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.abort);
+      return placed;
+    });
+  }
+
+  @override
+  Future<int> updateStop(TripStopModel stop) async {
+    final db = await _db;
+    return db.update(
+      TripStopTable.tableName,
+      stop.toMap(),
+      where: '${TripStopTable.colId} = ?',
+      whereArgs: [stop.entity.id],
+    );
+  }
+
+  @override
+  Future<void> deleteStop(String stopId) async {
+    final db = await _db;
+    // 關聯此地點的花費由外鍵 ON DELETE SET NULL 處理
+    await db.delete(TripStopTable.tableName,
+        where: '${TripStopTable.colId} = ?', whereArgs: [stopId]);
+  }
+
+  @override
+  Future<void> reorderStops(
+      String tripId, int dayIndex, List<String> orderedIds) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      final existing = (await txn.query(
+        TripStopTable.tableName,
+        columns: [TripStopTable.colId],
+        where:
+            '${TripStopTable.colTripId} = ? AND ${TripStopTable.colDayIndex} = ?',
+        whereArgs: [tripId, dayIndex],
+      ))
+          .map((r) => r[TripStopTable.colId]! as String)
+          .toSet();
+
+      // 必須恰好是該天的全部地點（不多、不少、不重複），否則不做任何變更
+      final requested = orderedIds.toSet();
+      if (requested.length != orderedIds.length ||
+          requested.length != existing.length ||
+          !requested.containsAll(existing)) {
+        throw ArgumentError.value(
+          orderedIds,
+          'orderedIds',
+          '必須恰好包含旅程 $tripId 第 $dayIndex 天的全部地點 id',
+        );
+      }
+
+      for (final (index, id) in orderedIds.indexed) {
+        await txn.update(
+          TripStopTable.tableName,
+          {TripStopTable.colSortOrder: index},
+          where: '${TripStopTable.colId} = ?',
+          whereArgs: [id],
+        );
+      }
+    });
+  }
+
+  /// LEFT JOIN markers（唯讀）判斷 marker_id 指向的標記是否仍存在
+  @override
+  Future<List<TripStopModel>> getStopsByTrip(String tripId) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      'SELECT s.*, m.${MarkerTable.colId} AS ${TripStopTable.aliasLinkedMarkerId} '
+      'FROM ${TripStopTable.tableName} s '
+      'LEFT JOIN ${MarkerTable.tableName} m '
+      '  ON m.${MarkerTable.colId} = s.${TripStopTable.colMarkerId} '
+      'WHERE s.${TripStopTable.colTripId} = ? '
+      'ORDER BY s.${TripStopTable.colDayIndex}, '
+      '  s.${TripStopTable.colSortOrder}, s.${TripStopTable.colId}',
+      [tripId],
+    );
+    return rows.map(TripStopModel.fromMap).toList();
+  }
+
+  @override
+  Future<({List<TripStopModel> added, int skipped})> insertStopsFromMarkers(
+    String tripId,
+    int dayIndex,
+    List<MarkerStopSource> sources,
+    String Function() newId,
+  ) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      // 同一旅程（所有天）中已加入過的來源標記
+      final seen = (await txn.query(
+        TripStopTable.tableName,
+        columns: [TripStopTable.colSourceMarkerId],
+        where: '${TripStopTable.colTripId} = ? '
+            'AND ${TripStopTable.colSourceMarkerId} IS NOT NULL',
+        whereArgs: [tripId],
+      ))
+          .map((r) => r[TripStopTable.colSourceMarkerId]! as String)
+          .toSet();
+
+      var next = await _maxSortOrder(txn, tripId, dayIndex) + 1;
+      final added = <TripStopModel>[];
+      var skipped = 0;
+
+      for (final source in sources) {
+        // Set.add 回傳 false：已存在（含同一批重複）→ 略過
+        if (!seen.add(source.markerId)) {
+          skipped++;
+          continue;
+        }
+        final stop = TripStopModel(TripStopEntity(
+          id: newId(),
+          tripId: tripId,
+          dayIndex: dayIndex,
+          name: source.name,
+          latitude: source.latitude,
+          longitude: source.longitude,
+          category: source.category,
+          status: StopStatus.pending,
+          sourceMarkerId: source.markerId,
+          // 不寫 marker_id：計畫地點與原標記只有「來源」關係，沒有關聯
+          markerId: null,
+          sortOrder: next++,
+        ));
+        await txn.insert(TripStopTable.tableName, stop.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.abort);
+        added.add(stop);
+      }
+      return (added: added, skipped: skipped);
+    });
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 花費
+  // ══════════════════════════════════════════════════════════════════════════
+
+  @override
+  Future<void> insertExpense(TripExpenseModel expense) async {
+    final db = await _db;
+    await db.insert(TripExpenseTable.tableName, expense.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.abort);
+  }
+
+  @override
+  Future<int> updateExpense(TripExpenseModel expense) async {
+    final db = await _db;
+    return db.update(
+      TripExpenseTable.tableName,
+      expense.toMap(),
+      where: '${TripExpenseTable.colId} = ?',
+      whereArgs: [expense.entity.id],
+    );
+  }
+
+  @override
+  Future<void> deleteExpense(String expenseId) async {
+    final db = await _db;
+    await db.delete(TripExpenseTable.tableName,
+        where: '${TripExpenseTable.colId} = ?', whereArgs: [expenseId]);
+  }
+
+  @override
+  Future<List<TripExpenseModel>> getExpensesByTrip(String tripId) async {
+    final db = await _db;
+    final rows = await db.query(
+      TripExpenseTable.tableName,
+      where: '${TripExpenseTable.colTripId} = ?',
+      whereArgs: [tripId],
+      orderBy:
+          '${TripExpenseTable.colSpentAt}, ${TripExpenseTable.colId}',
+    );
+    return rows.map(TripExpenseModel.fromMap).toList();
+  }
+}

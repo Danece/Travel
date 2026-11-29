@@ -22,7 +22,7 @@ final lastBackupAtProvider = AutoDisposeFutureProvider<DateTime?>.internal(
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef LastBackupAtRef = AutoDisposeFutureProviderRef<DateTime?>;
-String _$backupNotifierHash() => r'6e5eaad5eec12a84686c2e2adcf1481a7697f55d';
+String _$backupNotifierHash() => r'415d4997c550e1a5caeecea43970aafaf5b39035';
 
 /// See also [BackupNotifier].
 @ProviderFor(BackupNotifier)

@@ -5,6 +5,7 @@ import '../../../../core/database/database_helper.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
+import '../../../trip/presentation/providers/trip_provider.dart';
 import '../../data/repositories/backup_repository_impl.dart';
 import '../../domain/backup_guards.dart';
 import '../../domain/entities/backup_file_entity.dart';
@@ -126,9 +127,9 @@ class BackupNotifier extends _$BackupNotifier {
     );
 
     if (result is AsyncData<RestoreResult>) {
-      // 通知地標 Provider 重新從新 DB 讀取資料
-      // （旅程相關 provider 尚未建立，預計在 Step 2 建立；建立後也要在這裡 invalidate）
+      // 通知地標與旅程相關 Provider 重新從新 DB 讀取資料
       ref.invalidate(markerNotifierProvider);
+      invalidateAllTripProviders(ref);
       // 還原後的資料與 Drive 上的備份一致，清除「尚未備份」旗標
       await PreferencesService.instance.setHasUnbackedChanges(false);
       await _refreshList();
