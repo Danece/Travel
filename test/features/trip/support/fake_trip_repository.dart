@@ -3,6 +3,8 @@
 // 行為比照真實的 TripRepositoryImpl（新增排在該天最後、重複來源標記略過、
 // 更新不存在的資料拋 StateError），但不碰資料庫。
 
+import 'dart:async';
+
 import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
 import 'package:travel_mark/features/trip/domain/entities/add_stops_result.dart';
@@ -38,8 +40,15 @@ class FakeTripRepository implements TripRepository {
     return trips[trip.id] = trip;
   }
 
+  /// 設定後，deleteTrip 會等到它完成才真正刪除（用來測試「刪除期間不可重複點擊」）
+  Completer<void>? deleteGate;
+  int deleteCalls = 0;
+
   @override
   Future<void> deleteTrip(String id) async {
+    deleteCalls++;
+    if (deleteGate != null) await deleteGate!.future;
+    if (!trips.containsKey(id)) throw StateError('找不到旅程 $id');
     deletedTripIds.add(id);
     trips.remove(id);
     stops.removeWhere((_, s) => s.tripId == id);
@@ -248,7 +257,12 @@ TripStopEntity testStop(
       budget: budget,
     );
 
-MarkerEntity testMarker(String id, {String? title, String country = 'Japan'}) =>
+MarkerEntity testMarker(
+  String id, {
+  String? title,
+  String country = 'Japan',
+  String category = 'food',
+}) =>
     MarkerEntity(
       id: id,
       title: title ?? '標記 $id',
@@ -257,5 +271,5 @@ MarkerEntity testMarker(String id, {String? title, String country = 'Japan'}) =>
       latitude: 35,
       longitude: 139,
       rating: 4,
-      category: 'food',
+      category: category,
     );

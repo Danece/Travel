@@ -8,6 +8,7 @@ import '../../domain/entities/trip_status.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
+import '../widgets/trip_delete.dart';
 import '../widgets/trip_widgets.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -78,6 +79,9 @@ class _TripFormState extends ConsumerState<_TripForm> {
   late String _currency;
   late TripStatus _status;
   bool _saving = false;
+
+  /// 刪除進行中：避免重複點擊，也暫停儲存
+  bool _deleting = false;
 
   bool get _isEdit => widget.original != null;
 
@@ -221,7 +225,7 @@ class _TripFormState extends ConsumerState<_TripForm> {
         title: Text(_isEdit ? l10n.tripEdit : l10n.tripNew),
         actions: [
           TextButton(
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || _deleting ? null : _save,
             child: _saving
                 ? const SizedBox(
                     width: 18,
@@ -358,9 +362,44 @@ class _TripFormState extends ConsumerState<_TripForm> {
                 alignLabelWithHint: true,
               ),
             ),
+
+            // 編輯模式：底部紅色「刪除旅程」
+            if (_isEdit) ...[
+              const SizedBox(height: 24),
+              Center(
+                child: TextButton.icon(
+                  key: const ValueKey('trip-form-delete'),
+                  onPressed: _saving || _deleting ? null : _delete,
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                  icon: _deleting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.delete_outline),
+                  label: Text(l10n.tripDelete),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _delete() async {
+    final trip = widget.original;
+    if (trip == null || _deleting) return;
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await confirmTripDelete(context, trip, l10n) || !mounted) return;
+
+    setState(() => _deleting = true);
+    final result = await runTripDelete(ref, trip.id);
+    if (!mounted) return;
+    if (result.$1 == TripDeleteOutcome.failed) {
+      setState(() => _deleting = false); // 失敗留在本頁，可再試
+    }
+    finishTripDeleteAndLeave(context, messenger, l10n, result);
   }
 }

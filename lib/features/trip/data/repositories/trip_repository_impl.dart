@@ -49,7 +49,10 @@ class TripRepositoryImpl implements TripRepository {
   }
 
   @override
-  Future<void> deleteTrip(String id) => _datasource.deleteTrip(id);
+  Future<void> deleteTrip(String id) async {
+    final count = await _datasource.deleteTrip(id);
+    if (count == 0) throw StateError('找不到旅程 $id');
+  }
 
   @override
   Future<List<TripEntity>> getAllTrips() async =>

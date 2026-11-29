@@ -32,6 +32,9 @@ extension TripL10n on AppLocalizations {
       : '刪除旅程「$name」？只會刪除此旅程的計畫與花費，不會刪除任何標記。';
   String get tripDeleteFailed =>
       isEn ? 'Failed to delete trip' : '刪除旅程失敗';
+  String get tripDeleted => isEn ? 'Trip deleted' : '已刪除旅程';
+  String get tripMoreActions => isEn ? 'More' : '更多';
+  String get tripMenuEdit => isEn ? 'Edit' : '編輯';
 
   // ── 表單 ────────────────────────────────────────────────────────────────
   String get tripEdit => isEn ? 'Edit Trip' : '編輯旅程';
@@ -83,6 +86,9 @@ extension TripL10n on AppLocalizations {
   String get pickMarkersEmpty => isEn ? 'No markers yet' : '還沒有任何標記';
   String get pickMarkersNoMatch =>
       isEn ? 'No markers match the filter' : '沒有符合條件的標記';
+  String get pickMarkersAllCategories => isEn ? 'All' : '全部';
+  String get pickMarkersClearFilters => isEn ? 'Clear filters' : '清除篩選';
+  String pickMarkersMatchCount(int n) => isEn ? '$n matches' : '符合 $n 筆';
   String pickMarkersConfirm(int n) => isEn ? 'Add $n stops' : '加入 $n 個地點';
   String pickMarkersTarget(int dayNumber) =>
       isEn ? 'Adding to Day $dayNumber' : '加入到 Day $dayNumber';

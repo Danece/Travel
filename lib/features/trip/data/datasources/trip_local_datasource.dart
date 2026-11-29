@@ -17,7 +17,8 @@ abstract interface class TripLocalDatasource {
 
   /// 回傳受影響筆數（0 表示找不到）
   Future<int> updateTrip(TripModel trip);
-  Future<void> deleteTrip(String id);
+  /// 回傳刪除的筆數（0 表示旅程已不存在）
+  Future<int> deleteTrip(String id);
   Future<List<TripModel>> getAllTrips();
   Future<TripModel?> getTripById(String id);
 

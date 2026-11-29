@@ -7,6 +7,7 @@ import '../../domain/entities/trip_entity.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
+import '../widgets/trip_delete.dart';
 import '../widgets/trip_widgets.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -32,21 +33,41 @@ class _TripListPageState extends ConsumerState<TripListPage> {
 
   void _openNew() => context.push('/trips/new');
 
+  /// 已確認刪除後執行（左滑與 ⋮ 選單共用）。
+  /// 卡片先從畫面移除，刪除期間不會再被點到，也就不會重複刪除。
   Future<void> _delete(TripEntity trip) async {
+    if (_removing.contains(trip.id)) return;
     final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _removing.add(trip.id));
-    try {
-      await ref.read(tripNotifierProvider.notifier).deleteTrip(trip.id);
-      // 成功時不立刻移出 _removing：provider 重新載入期間仍會先顯示舊資料，
-      // 太早移出會讓已 dismiss 的卡片短暫出現。等新清單不含此 id 時於 build 中清掉。
-    } catch (e) {
-      if (!mounted) return;
-      // 刪除失敗：讓卡片重新出現並提示
-      setState(() => _removing.remove(trip.id));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${l10n.tripDeleteFailed}：$e')),
-      );
-      ref.invalidate(tripListProvider);
+
+    final (outcome, error) = await runTripDelete(ref, trip.id);
+    if (!mounted) return;
+    switch (outcome) {
+      case TripDeleteOutcome.deleted:
+        // 成功時不立刻移出 _removing：provider 重新載入期間仍會先顯示舊資料，
+        // 太早移出會讓已 dismiss 的卡片短暫出現。等新清單不含此 id 時於 build 中清掉。
+        messenger.showSnackBar(SnackBar(content: Text(l10n.tripDeleted)));
+      case TripDeleteOutcome.notFound:
+        // 已在別處被刪除：維持移除，重新整理清單
+        messenger.showSnackBar(SnackBar(content: Text(l10n.tripNotFound)));
+        ref.invalidate(tripListProvider);
+      case TripDeleteOutcome.failed:
+        // 其他錯誤：讓卡片重新出現並提示
+        setState(() => _removing.remove(trip.id));
+        messenger.showSnackBar(
+            SnackBar(content: Text('${l10n.tripDeleteFailed}：$error')));
+        ref.invalidate(tripListProvider);
+      case TripDeleteOutcome.cancelled:
+        break;
+    }
+  }
+
+  /// ⋮ 選單的「刪除」：先確認，再刪除
+  Future<void> _confirmAndDelete(TripEntity trip) async {
+    final l10n = AppLocalizations.of(context);
+    if (await confirmTripDelete(context, trip, l10n) && mounted) {
+      await _delete(trip);
     }
   }
 
@@ -87,7 +108,9 @@ class _TripListPageState extends ConsumerState<TripListPage> {
                 trip: trips[i],
                 l10n: l10n,
                 onTap: () => context.push('/trips/${trips[i].id}'),
-                onDelete: () => _delete(trips[i]),
+                onEdit: () => context.push('/trips/${trips[i].id}/edit'),
+                onDismissedDelete: () => _delete(trips[i]),
+                onMenuDelete: () => _confirmAndDelete(trips[i]),
               ),
             ),
           );
@@ -99,18 +122,29 @@ class _TripListPageState extends ConsumerState<TripListPage> {
 
 // ── 旅程卡片 ──────────────────────────────────────────────────────────────────
 
+/// 卡片 ⋮ 選單的項目
+enum _CardAction { edit, delete }
+
 class _TripCard extends ConsumerWidget {
   const _TripCard({
     required this.trip,
     required this.l10n,
     required this.onTap,
-    required this.onDelete,
+    required this.onEdit,
+    required this.onDismissedDelete,
+    required this.onMenuDelete,
   });
 
   final TripEntity trip;
   final AppLocalizations l10n;
   final VoidCallback onTap;
-  final VoidCallback onDelete;
+  final VoidCallback onEdit;
+
+  /// 左滑並確認後呼叫（確認 Dialog 已在 confirmDismiss 中顯示過）
+  final VoidCallback onDismissedDelete;
+
+  /// ⋮ 選單「刪除」：會自行顯示確認 Dialog
+  final VoidCallback onMenuDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -140,27 +174,8 @@ class _TripCard extends ConsumerWidget {
           ],
         ),
       ),
-      confirmDismiss: (_) async =>
-          await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: Text(l10n.tripDelete),
-              content: Text(l10n.tripDeleteConfirm(trip.name)),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(l10n.cancel),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(l10n.delete),
-                ),
-              ],
-            ),
-          ) ??
-          false,
-      onDismissed: (_) => onDelete(),
+      confirmDismiss: (_) => confirmTripDelete(context, trip, l10n),
+      onDismissed: (_) => onDismissedDelete(),
       child: Card(
         margin: const EdgeInsets.symmetric(vertical: 4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -185,6 +200,33 @@ class _TripCard extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     TripStatusChip(status: trip.status, l10n: l10n),
+                    // ⋮ 選單：編輯、刪除（保留左滑刪除）
+                    SizedBox(
+                      width: 32,
+                      height: 32,
+                      child: PopupMenuButton<_CardAction>(
+                        key: ValueKey('trip-card-menu-${trip.id}'),
+                        tooltip: l10n.tripMoreActions,
+                        padding: EdgeInsets.zero,
+                        iconSize: 20,
+                        icon: const Icon(Icons.more_vert),
+                        onSelected: (action) => switch (action) {
+                          _CardAction.edit => onEdit(),
+                          _CardAction.delete => onMenuDelete(),
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: _CardAction.edit,
+                            child: Text(l10n.tripMenuEdit),
+                          ),
+                          PopupMenuItem(
+                            value: _CardAction.delete,
+                            child: Text(l10n.delete,
+                                style: const TextStyle(color: Colors.red)),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),

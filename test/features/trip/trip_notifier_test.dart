@@ -162,6 +162,35 @@ void main() {
     expect(day2.first.name, 'x', reason: '原本的地點仍在最前，移入的排在後面');
   });
 
+  test('deleteTrip：markers 逐筆不變；旅程已不存在時拋出 StateError', () async {
+    final db = await helper.database;
+    for (var i = 0; i < 3; i++) {
+      await db.insert('markers', {
+        'id': 'm$i',
+        'title': '標記 $i',
+        'country': 'Japan',
+        'created_at': DateTime(2024).millisecondsSinceEpoch,
+        'latitude': 35.0,
+        'longitude': 139.0,
+        'rating': 4,
+      });
+    }
+    final markersBefore = await db.query('markers', orderBy: 'id');
+
+    final trip = await notifier().createTrip(
+        name: 't', startDate: DateTime(2026, 12, 1), endDate: DateTime(2026, 12, 2));
+    await notifier().addStopsFromMarkers(trip.id, 0, [marker('m0'), marker('m1')]);
+
+    await notifier().deleteTrip(trip.id);
+
+    expect(await db.query('markers', orderBy: 'id'), equals(markersBefore));
+    expect(await db.query('trip_stops'), isEmpty);
+
+    await clearFlag();
+    await expectLater(notifier().deleteTrip(trip.id), throwsStateError);
+    expect(await flag(), isFalse, reason: '沒有實際刪除時不設定備份旗標');
+  });
+
   test('f-2. 從標記加入但全部被略過（沒有實際異動）時不設定旗標', () async {
     final trip = await notifier().createTrip(
         name: 't', startDate: DateTime(2026, 12, 1), endDate: DateTime(2026, 12, 1));

@@ -12,6 +12,7 @@ import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
 import '../widgets/marker_pick_sheet.dart';
+import '../widgets/trip_delete.dart';
 import '../widgets/trip_widgets.dart';
 import 'stop_edit_page.dart';
 
@@ -25,7 +26,10 @@ import 'stop_edit_page.dart';
 // - 底部：「從地圖新增」「選已有標記」，都加入「目前選中的 Day」
 // - 地點狀態只顯示，不提供變更（到達判定屬於後續版本）
 
-class TripDetailPage extends ConsumerWidget {
+/// 右上角「更多」選單的項目
+enum _TripMenuAction { edit, delete }
+
+class TripDetailPage extends ConsumerStatefulWidget {
   const TripDetailPage({
     super.key,
     required this.tripId,
@@ -38,7 +42,33 @@ class TripDetailPage extends ConsumerWidget {
   final Future<MapPickerResult?> Function(BuildContext context) pickLocation;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TripDetailPage> createState() => _TripDetailPageState();
+}
+
+class _TripDetailPageState extends ConsumerState<TripDetailPage> {
+  /// 刪除進行中：避免重複點擊
+  bool _deleting = false;
+
+  String get tripId => widget.tripId;
+
+  Future<void> _delete(TripEntity trip) async {
+    if (_deleting) return;
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await confirmTripDelete(context, trip, l10n) || !mounted) return;
+
+    setState(() => _deleting = true);
+    final result = await runTripDelete(ref, trip.id);
+    if (!mounted) return;
+    if (result.$1 == TripDeleteOutcome.failed) {
+      setState(() => _deleting = false); // 失敗留在本頁，可再試
+    }
+    finishTripDeleteAndLeave(context, messenger, l10n, result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pickLocation = widget.pickLocation;
     final l10n = AppLocalizations.of(context);
     final tripAsync = ref.watch(tripDetailProvider(tripId));
     final stopsAsync = ref.watch(tripStopsProvider(tripId));
@@ -58,12 +88,48 @@ class TripDetailPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(trip?.name ?? l10n.tripPlanning),
         actions: [
-          if (trip != null)
+          if (trip != null) ...[
             IconButton(
               tooltip: l10n.tripEdit,
               icon: const Icon(Icons.edit_outlined),
-              onPressed: () => context.push('/trips/$tripId/edit'),
+              onPressed:
+                  _deleting ? null : () => context.push('/trips/$tripId/edit'),
             ),
+            // 更多選單：編輯旅程、刪除旅程（刪除進行中停用）
+            PopupMenuButton<_TripMenuAction>(
+              tooltip: l10n.tripMoreActions,
+              enabled: !_deleting,
+              icon: _deleting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.more_vert),
+              onSelected: (action) => switch (action) {
+                _TripMenuAction.edit => context.push('/trips/$tripId/edit'),
+                _TripMenuAction.delete => _delete(trip),
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: _TripMenuAction.edit,
+                  child: ListTile(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: Text(l10n.tripEdit),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _TripMenuAction.delete,
+                  child: ListTile(
+                    leading: const Icon(Icons.delete_outline, color: Colors.red),
+                    title: Text(l10n.tripDelete,
+                        style: const TextStyle(color: Colors.red)),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
       body: error != null

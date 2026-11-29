@@ -37,17 +37,26 @@ Future<AddStopsResult?> showMarkerPickSheet(
       builder: (_) => MarkerPickSheet(tripId: tripId, dayIndex: dayIndex),
     );
 
-/// 依標題關鍵字與國家篩選（純函式，方便測試）
+/// 依標題關鍵字、國家、種類篩選（純函式，方便測試）。
+///
+/// - 標題：不分大小寫的部分比對；空字串表示不限
+/// - 國家：null 表示不限
+/// - 種類：多選之間為「或」；空集合表示不限（等同「全部」）。
+///   標記的種類先經 MarkerCategory.fromString 正規化，未知值視為預設種類
+/// - 三種條件之間為「且」
 List<MarkerEntity> filterPickableMarkers(
   List<MarkerEntity> markers, {
   required String query,
   required String? country,
+  Set<MarkerCategory> categories = const {},
 }) {
   final q = query.trim().toLowerCase();
   return [
     for (final m in markers)
       if ((q.isEmpty || m.title.toLowerCase().contains(q)) &&
-          (country == null || m.country == country))
+          (country == null || m.country == country) &&
+          (categories.isEmpty ||
+              categories.contains(MarkerCategory.fromString(m.category))))
         m,
   ];
 }
@@ -76,6 +85,11 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
   /// 實際用來篩選的關鍵字（debounce 後才更新）
   String _query = '';
   String? _country;
+
+  /// 選中的種類；空集合 = 「全部」
+  final _categories = <MarkerCategory>{};
+
+  /// 已選取的標記 id。與篩選無關：被篩掉的標記仍保持選取，也計入加入數量
   final _selected = <String>{};
   bool _submitting = false;
 
@@ -88,13 +102,36 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
 
   void _onSearchChanged(String text) {
     _debounce?.cancel();
+    // 立即重建一次，讓「清除篩選」依輸入框內容即時出現；實際篩選等 debounce 後
+    setState(() {});
     _debounce = Timer(MarkerPickSheet.debounce, () {
       if (mounted) setState(() => _query = text);
     });
   }
 
+  /// 是否有任何篩選條件（含尚未生效的搜尋輸入）
+  bool get _hasFilter =>
+      _searchController.text.trim().isNotEmpty ||
+      _query.trim().isNotEmpty ||
+      _country != null ||
+      _categories.isNotEmpty;
+
+  /// 清除所有篩選；已選取的標記不受影響
+  void _clearFilters() {
+    _debounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _country = null;
+      _categories.clear();
+    });
+  }
+
   Future<void> _submit(List<MarkerEntity> all) async {
-    final chosen = [for (final m in all) if (_selected.contains(m.id)) m];
+    final chosen = [
+      for (final m in all)
+        if (_selected.contains(m.id)) m
+    ];
     if (chosen.isEmpty) return;
 
     setState(() => _submitting = true);
@@ -106,8 +143,7 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -142,12 +178,13 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
           ),
         ),
         data: (all) {
-          final countries = {for (final m in all) m.country}.toList()
-            ..sort();
-          final visible =
-              filterPickableMarkers(all, query: _query, country: _country);
+          final countries = {for (final m in all) m.country}.toList()..sort();
+          // 純本機篩選：不呼叫 MarkerNotifier.search 或任何標記寫入方法
+          final visible = filterPickableMarkers(all,
+              query: _query, country: _country, categories: _categories);
           // 已加入的標記即使先前被選取也不算數
           _selected.removeAll(addedIds);
+          // 加入數量包含被目前篩選條件隱藏、但仍保持選取的標記
           final count = _selected.length;
 
           return Column(
@@ -210,7 +247,51 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+
+              // ── 種類篩選（水平捲動，可多選；「全部」= 不限）───────────
+              SizedBox(
+                height: 48,
+                child: ListView(
+                  key: const ValueKey('pick-category-chips'),
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: Text(l10n.pickMarkersAllCategories),
+                        selected: _categories.isEmpty,
+                        onSelected: (_) => setState(_categories.clear),
+                      ),
+                    ),
+                    for (final c in MarkerCategory.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          key: ValueKey('pick-category-${c.name}'),
+                          label: Text(c.localizedDisplay(l10n.isEn)),
+                          selected: _categories.contains(c),
+                          onSelected: (on) => setState(() =>
+                              on ? _categories.add(c) : _categories.remove(c)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // ── 清除篩選（有任何條件時才顯示）──────────────────────────
+              if (_hasFilter)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TextButton.icon(
+                      onPressed: _clearFilters,
+                      icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                      label: Text(l10n.pickMarkersClearFilters),
+                    ),
+                  ),
+                ),
               const Divider(height: 1),
 
               // ── 標記清單 ─────────────────────────────────────────────
@@ -257,20 +338,29 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed:
-                          count == 0 || _submitting ? null : () => _submit(all),
-                      icon: _submitting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.playlist_add),
-                      label: Text(l10n.pickMarkersConfirm(count)),
-                    ),
+                  child: Row(
+                    children: [
+                      // 目前篩選結果筆數
+                      Expanded(
+                        child: Text(
+                          l10n.pickMarkersMatchCount(visible.length),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: count == 0 || _submitting
+                            ? null
+                            : () => _submit(all),
+                        icon: _submitting
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.playlist_add),
+                        label: Text(l10n.pickMarkersConfirm(count)),
+                      ),
+                    ],
                   ),
                 ),
               ),

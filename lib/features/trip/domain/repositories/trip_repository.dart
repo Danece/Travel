@@ -13,7 +13,8 @@ abstract interface class TripRepository {
   /// 更新旅程（updatedAt 由 repository 設為目前時間），回傳寫入後的內容
   Future<TripEntity> updateTrip(TripEntity trip);
 
-  /// 刪除旅程；其地點與花費由資料庫外鍵 ON DELETE CASCADE 一併刪除
+  /// 刪除旅程；其地點與花費由資料庫外鍵 ON DELETE CASCADE 一併刪除。
+  /// 旅程已不存在時拋出 StateError（不會刪除任何資料）。
   Future<void> deleteTrip(String id);
 
   Future<List<TripEntity>> getAllTrips();

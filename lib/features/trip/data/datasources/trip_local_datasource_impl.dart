@@ -43,9 +43,9 @@ class TripLocalDatasourceImpl implements TripLocalDatasource {
 
   /// 只刪 trips 這一列；地點與花費由外鍵 ON DELETE CASCADE 連動刪除
   @override
-  Future<void> deleteTrip(String id) async {
+  Future<int> deleteTrip(String id) async {
     final db = await _db;
-    await db.delete(TripTable.tableName,
+    return db.delete(TripTable.tableName,
         where: '${TripTable.colId} = ?', whereArgs: [id]);
   }
 
