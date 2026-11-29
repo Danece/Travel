@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../trip/presentation/trip_l10n.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
@@ -412,6 +413,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                // 旅程規劃：獨立一列，不擠壓上方三個按鈕的文字
+                _QuickActionButton(
+                  icon: Icons.luggage_outlined,
+                  label: l10n.tripPlanning,
+                  onTap: () => context.push('/trips'),
                 ),
 
                 const SizedBox(height: 28),

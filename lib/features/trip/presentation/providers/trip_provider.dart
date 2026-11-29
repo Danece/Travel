@@ -91,6 +91,7 @@ class TripNotifier extends _$TripNotifier {
     String? country,
     double? budget,
     String currency = 'TWD',
+    TripStatus status = TripStatus.planning,
     String? note,
   }) async {
     final now = DateTime.now();
@@ -102,6 +103,7 @@ class TripNotifier extends _$TripNotifier {
       endDate: endDate,
       budget: budget,
       currency: currency,
+      status: status,
       note: note,
       createdAt: now,
       updatedAt: now,

@@ -1,0 +1,79 @@
+import 'package:intl/intl.dart';
+
+import '../../../../core/l10n/app_localizations.dart';
+import '../../domain/entities/trip_entity.dart';
+import '../../domain/entities/trip_stop_entity.dart';
+import '../trip_l10n.dart';
+
+// ── 旅程畫面用的日期 / 金額 / 天數工具（純函式）──────────────────────────────
+
+/// 資料層在日期字串無法解析時會回傳 1970-01-01，畫面上視為「日期未設定」
+bool isUnsetDate(DateTime d) => d.year == 1970 && d.month == 1 && d.day == 1;
+
+final _dateFormat = DateFormat('yyyy/MM/dd');
+final _shortDateFormat = DateFormat('MM/dd');
+
+/// 單一日期；未設定時顯示「日期未設定」
+String formatTripDate(DateTime d, AppLocalizations l10n) =>
+    isUnsetDate(d) ? l10n.tripDateUnset : _dateFormat.format(d);
+
+/// 日期區間；任一端未設定時顯示「日期未設定」，同一天只顯示一個日期
+String formatTripRange(DateTime start, DateTime end, AppLocalizations l10n) {
+  if (isUnsetDate(start) || isUnsetDate(end)) return l10n.tripDateUnset;
+  final s = _dateFormat.format(start);
+  final e = _dateFormat.format(end);
+  return s == e ? s : '$s – $e';
+}
+
+/// 分頁標籤用的短日期（MM/dd）；未設定時顯示「日期未設定」
+String formatTripShortDate(DateTime? d, AppLocalizations l10n) =>
+    d == null || isUnsetDate(d) ? l10n.tripDateUnset : _shortDateFormat.format(d);
+
+/// 金額：千分位、最多兩位小數，後接幣別，例如「12,345.5 JPY」
+String formatTripMoney(double amount, String currency) =>
+    '${NumberFormat('#,##0.##').format(amount)} $currency';
+
+/// 只取日期部分（以 UTC 計算，避免日光節約時間造成天數誤差）
+DateTime _dateOnlyUtc(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+
+/// 由起訖日期計算天數（含首尾）；日期未設定或結束早於開始時至少為 1 天
+int tripDayCountFromDates(DateTime start, DateTime end) {
+  if (isUnsetDate(start) || isUnsetDate(end)) return 1;
+  final days = _dateOnlyUtc(end).difference(_dateOnlyUtc(start)).inDays + 1;
+  return days < 1 ? 1 : days;
+}
+
+/// 詳情頁要顯示的分頁數：依日期計算，但若有地點的 day_index 超出，
+/// 仍會多顯示到該天，確保任何地點都看得到
+int tripTabCount(TripEntity trip, List<TripStopEntity> stops) {
+  final byDates = tripDayCountFromDates(trip.startDate, trip.endDate);
+  final maxStopDay = stops.fold<int>(-1, (m, s) => s.dayIndex > m ? s.dayIndex : m);
+  return maxStopDay + 1 > byDates ? maxStopDay + 1 : byDates;
+}
+
+/// 第 [dayIndex] 天（0 起算）的日期；開始日期未設定時為 null
+DateTime? tripDayDate(TripEntity trip, int dayIndex) {
+  if (isUnsetDate(trip.startDate)) return null;
+  final s = trip.startDate;
+  return DateTime(s.year, s.month, s.day + dayIndex);
+}
+
+/// 縮短日期前的檢查：回傳 day_index 超出 [newDayCount] 的天數 → 地點數
+/// （依天數由小到大）。空的 Map 表示可以安全儲存。
+/// 只做檢查，不會搬移或刪除任何地點。
+Map<int, int> stopsBeyondDayCount(List<TripStopEntity> stops, int newDayCount) {
+  final result = <int, int>{};
+  for (final s in stops) {
+    if (s.dayIndex >= newDayCount) {
+      result[s.dayIndex] = (result[s.dayIndex] ?? 0) + 1;
+    }
+  }
+  return Map.fromEntries(
+      result.entries.toList()..sort((a, b) => a.key.compareTo(b.key)));
+}
+
+/// 表單可選的幣別（常用在前，編輯時若原本的幣別不在清單內會另外補上）
+const tripCurrencies = [
+  'TWD', 'JPY', 'USD', 'EUR', 'GBP', 'KRW', 'THB', //
+  'HKD', 'CNY', 'SGD', 'MYR', 'VND', 'PHP', 'IDR', 'AUD', 'NZD', 'CAD', 'CHF',
+];

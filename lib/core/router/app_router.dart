@@ -12,6 +12,9 @@ import '../../features/marker/presentation/pages/marker_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
 import '../../features/timeline/presentation/pages/timeline_page.dart';
+import '../../features/trip/presentation/pages/trip_detail_page.dart';
+import '../../features/trip/presentation/pages/trip_form_page.dart';
+import '../../features/trip/presentation/pages/trip_list_page.dart';
 
 part 'app_router.g.dart';
 
@@ -30,7 +33,8 @@ part 'app_router.g.dart';
 //   ├── /marker/create  → CreateMarkerPage  新增標記
 //   ├── /marker/:id     → MarkerDetailPage  標記詳情
 //   ├── /excel          → ExcelPage         匯出匯入
-//   └── /backup         → BackupPage        備份還原
+//   ├── /backup         → BackupPage        備份還原
+//   └── /trips          → TripListPage      旅程規劃（含 new、:id、:id/edit）
 
 @riverpod
 GoRouter appRouter(AppRouterRef ref) {
@@ -78,6 +82,31 @@ GoRouter appRouter(AppRouterRef ref) {
 
       // 備份與還原（從設定頁入口進入）
       GoRoute(path: '/backup', builder: (_, __) => const BackupPage()),
+
+      // 旅程規劃（從首頁快速入口進入；不在底部導覽列中）
+      //   /trips           → 旅程列表
+      //   /trips/new       → 新增旅程（需排在 :id 之前，避免被當成 id）
+      //   /trips/:id       → 旅程詳情
+      //   /trips/:id/edit  → 編輯旅程
+      GoRoute(
+        path: '/trips',
+        builder: (_, __) => const TripListPage(),
+        routes: [
+          GoRoute(path: 'new', builder: (_, __) => const TripFormPage()),
+          GoRoute(
+            path: ':id',
+            builder: (_, state) =>
+                TripDetailPage(tripId: state.pathParameters['id']!),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, state) =>
+                    TripFormPage(tripId: state.pathParameters['id']!),
+              ),
+            ],
+          ),
+        ],
+      ),
     ],
   );
 }
