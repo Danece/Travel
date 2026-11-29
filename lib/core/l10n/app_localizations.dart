@@ -209,6 +209,13 @@ class AppLocalizations {
   String backupDoneWithPath(String name, String path) =>
       isEn ? 'Saved to $path\nUploaded to Google Drive: $name'
            : '已儲存至 $path\n並同步至 Google Drive：$name';
+  String get backupDatabaseMissing =>
+      isEn ? 'Database not found. Unable to back up.' : '找不到資料庫，無法備份';
+  String get emptyBackupConfirmTitle => isEn ? 'No Markers' : '沒有任何標記';
+  String get emptyBackupConfirmContent => isEn
+      ? 'You currently have no markers. Back up anyway?\nThis backup may replace an older backup.'
+      : '目前沒有任何標記，確定要備份嗎？\n此備份可能取代較舊的備份';
+  String get emptyBackupConfirmBtn => isEn ? 'Back Up Anyway' : '仍要備份';
   String get deleteFailed => isEn ? 'Delete failed, please try again' : '刪除失敗，請重試';
   String get restoreSuccess => isEn ? 'Restore successful! All marker data updated' : '還原成功！所有地標資料已更新';
   String get signInCancelled => isEn ? 'Google sign-in cancelled or failed, please try again' : 'Google 登入取消或失敗，請重試';

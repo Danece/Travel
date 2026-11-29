@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/database/database_snapshot.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../domain/entities/backup_file_entity.dart';
@@ -97,7 +98,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 ),
               ),
               error: (e, _) => _ErrorBanner(
-                  message: e.toString(), l10n: l10n),
+                  message: _errorText(e, l10n), l10n: l10n),
               data: (list) => list.isEmpty
                   ? _EmptyBackupState(l10n: l10n)
                   : _BackupList(
@@ -111,11 +112,18 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
           if (!backupAsync.isLoading && backupAsync.hasError)
             _ErrorBanner(
-                message: backupAsync.error.toString(), l10n: l10n),
+                message: _errorText(backupAsync.error, l10n), l10n: l10n),
         ],
       ),
     );
   }
+
+  /// 已知錯誤轉成當前語系的訊息；其他錯誤維持原本的 toString()
+  static String _errorText(Object? error, AppLocalizations l10n) =>
+      switch (error) {
+        DatabaseMissingException() => l10n.backupDatabaseMissing,
+        _ => error.toString(),
+      };
 
   Future<void> _handleSignIn() async {
     final l10n = AppLocalizations.of(context);
@@ -139,10 +147,18 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   Future<void> _handleBackup() async {
     final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(backupNotifierProvider.notifier);
+
+    // 本機沒有任何標記、但 Drive 上已有備份：先請使用者確認，避免空備份擠掉舊備份
+    if (await notifier.needsEmptyBackupConfirmation()) {
+      if (!mounted) return;
+      final confirmed = await _showEmptyBackupDialog(l10n);
+      if (confirmed != true || !mounted) return;
+    }
+
     setState(() => _isOperating = true);
 
-    final entity =
-        await ref.read(backupNotifierProvider.notifier).createBackup();
+    final entity = await notifier.createBackup();
 
     if (!mounted) return;
     setState(() => _isOperating = false);
@@ -203,6 +219,27 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       );
     }
   }
+
+  Future<bool?> _showEmptyBackupDialog(AppLocalizations l10n) =>
+      showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.warning_amber_outlined,
+              size: 40, color: Colors.orange),
+          title: Text(l10n.emptyBackupConfirmTitle),
+          content: Text(l10n.emptyBackupConfirmContent),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.emptyBackupConfirmBtn),
+            ),
+          ],
+        ),
+      );
 
   Future<bool?> _showDeleteDialog(
       String name, AppLocalizations l10n) =>

@@ -279,6 +279,37 @@ void main() {
     expect(leftoversIn(downloadsDir), isEmpty);
   });
 
+  test('資料庫不存在：回報錯誤，不建立空資料庫、不產生 ZIP、不上傳、不 prune', () async {
+    createPhotoFiles();
+    final missingDbPath = p.join(root.path, 'gone', 'travel_mark.db');
+    final missingHelper =
+        DatabaseHelper.forPath(missingDbPath, factory: databaseFactoryFfi);
+    final r = BackupRepositoryImpl(
+      databaseHelper: missingHelper,
+      uploadTargetFactory: () => target,
+      temporaryDirectory: () async => tmpDir,
+      documentsDirectory: () async => docsDir,
+      downloadsDirectory: () async => downloadsDir,
+      appVersion: () async => '1.5.1+16',
+    );
+
+    await expectLater(
+      r.createBackup(),
+      throwsA(isA<DatabaseMissingException>().having(
+          (e) => e.toString(), 'message', '找不到資料庫，無法備份')),
+    );
+
+    expect(File(missingDbPath).existsSync(), isFalse, reason: '不可建立空資料庫');
+    expect(Directory(p.dirname(missingDbPath)).existsSync(), isFalse);
+    expect(target.prepareCalls, 0, reason: '不需連 Drive');
+    expect(target.uploadedNames, isEmpty, reason: '不可上傳');
+    expect(target.prunedFolders, isEmpty, reason: '不可清理 Drive 舊備份');
+    expect(leftoversIn(tmpDir), isEmpty, reason: '不可產生 ZIP 或快照');
+    expect(leftoversIn(downloadsDir), isEmpty);
+
+    await missingHelper.closeDatabase();
+  });
+
   test('沒有 photos/ 資料夾時，ZIP 只含 travel_mark.db 與 manifest.json', () async {
     await seed();
 

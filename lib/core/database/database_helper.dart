@@ -190,7 +190,12 @@ class DatabaseHelper {
   ///   d. 讀取 PRAGMA journal_mode 回傳，讓 manifest 記錄實機實際模式
   ///
   /// 任何一步失敗都會刪除 [destPath]（含其旁邊的 -journal/-wal/-shm）並把錯誤往上拋。
+  ///
+  /// 資料庫檔案不存在時拋出 [DatabaseMissingException]，
+  /// 且不會開啟資料庫（避免 openDatabase 自動建立一個空資料庫）。
   Future<DatabaseSnapshot> createSnapshot(String destPath) async {
+    if (!await databaseFileExists()) throw const DatabaseMissingException();
+
     final db = await database;
     final srcPath = await getDatabasePath();
 
@@ -289,6 +294,19 @@ class DatabaseHelper {
     } finally {
       await sink.close();
     }
+  }
+
+  /// 資料庫主檔是否存在（不會開啟或建立資料庫）
+  Future<bool> databaseFileExists() async =>
+      File(await getDatabasePath()).exists();
+
+  /// 目前 markers 筆數；資料庫檔案不存在時回傳 null，且不會建立資料庫
+  Future<int?> markerCountIfExists() async {
+    if (!await databaseFileExists()) return null;
+    final db = await database;
+    final rows = await db
+        .rawQuery('SELECT COUNT(*) AS c FROM ${MarkerTable.tableName}');
+    return rows.first['c']! as int;
   }
 
   /// 刪除快照檔（含旁邊的 -journal / -wal / -shm）；檔案不存在時不做事

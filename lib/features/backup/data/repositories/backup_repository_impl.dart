@@ -97,6 +97,11 @@ class BackupRepositoryImpl implements BackupRepository {
   ///   6. 清理暫存 ZIP
   @override
   Future<BackupFileEntity> createBackup() async {
+    // 0. 資料庫不存在就中止：不建立空資料庫、不連 Drive、不上傳、不清理舊備份
+    if (!await _db.databaseFileExists()) {
+      throw const DatabaseMissingException();
+    }
+
     // 先確認登入與資料夾（與原本順序相同：未登入時在做任何本機工作前就失敗）
     final target = _uploadTargetFactory?.call() ?? _DriveUploadTarget(this);
     final folderId = await target.prepareFolder();

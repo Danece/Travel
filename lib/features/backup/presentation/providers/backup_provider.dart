@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../core/database/database_helper.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
 import '../../data/repositories/backup_repository_impl.dart';
+import '../../domain/backup_guards.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../../domain/usecases/create_backup.dart';
 import '../../domain/usecases/delete_backup.dart';
@@ -54,6 +56,21 @@ class BackupNotifier extends _$BackupNotifier {
   }
 
   // ── 建立備份 ────────────────────────────────────────────────────────────────
+
+  /// 備份前是否需要「目前沒有任何標記」的確認對話框。
+  ///
+  /// 資料庫檔案不存在時回傳 false，不在這裡開啟資料庫（避免建立空 DB），
+  /// 交由 [createBackup] 回報「找不到資料庫，無法備份」。
+  /// 「Drive 上已有備份」以目前頁面上已載入的備份清單為準。
+  Future<bool> needsEmptyBackupConfirmation() async {
+    final markerCount = await DatabaseHelper.instance.markerCountIfExists();
+    if (markerCount == null) return false;
+    final existing = state.valueOrNull ?? const <BackupFileEntity>[];
+    return shouldConfirmEmptyBackup(
+      markerCount: markerCount,
+      existingBackupCount: existing.length,
+    );
+  }
 
   /// 壓縮並上傳至 Drive，成功時回傳 BackupFileEntity（含本機路徑）供 UI 顯示
   Future<BackupFileEntity?> createBackup() async {

@@ -74,6 +74,18 @@ class DatabaseSnapshot {
   final SnapshotTableCounts counts;
 }
 
+/// 資料庫檔案不存在：備份必須中止，不可建立空資料庫取代
+///
+/// UI 層會依語系顯示對應訊息；這裡的 toString 是預設（繁體中文）訊息。
+class DatabaseMissingException implements Exception {
+  const DatabaseMissingException();
+
+  static const defaultMessage = '找不到資料庫，無法備份';
+
+  @override
+  String toString() => defaultMessage;
+}
+
 /// 快照驗證失敗：快照檔已刪除，備份必須中止
 class SnapshotVerificationException implements Exception {
   const SnapshotVerificationException(this.message);

@@ -205,6 +205,27 @@ void main() {
     expect(File(snapshotPath).existsSync(), isFalse);
   });
 
+  test('資料庫檔案不存在：拋出 DatabaseMissingException，且不建立資料庫', () async {
+    final missingPath = p.join(tempDir.path, 'missing', 'travel_mark.db');
+    final missing =
+        DatabaseHelper.forPath(missingPath, factory: databaseFactoryFfi);
+
+    expect(await missing.databaseFileExists(), isFalse);
+    expect(await missing.markerCountIfExists(), isNull);
+    await expectLater(missing.createSnapshot(snapshotPath),
+        throwsA(isA<DatabaseMissingException>()));
+
+    expect(File(missingPath).existsSync(), isFalse);
+    expect(File(snapshotPath).existsSync(), isFalse);
+    await missing.closeDatabase();
+  });
+
+  test('markerCountIfExists 回傳目前 markers 筆數', () async {
+    expect(await helper.markerCountIfExists(), 0);
+    await seed();
+    expect(await helper.markerCountIfExists(), 5);
+  });
+
   test('舊表不存在時筆數記 0', () async {
     await seed();
     // 模擬沒有 trip_expenses 表的資料庫（僅測試中這樣做）
