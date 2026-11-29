@@ -163,12 +163,7 @@ void main() {
     );
     await tester.pumpWidget(ProviderScope(
       overrides: [tripRepositoryProvider.overrideWithValue(repo)],
-      child: MaterialApp.router(
-        routerConfig: router,
-        // 本機 Flutter SDK 的 ink_sparkle 著色器無法解碼（與實機相同的工具鏈問題），
-        // 測試改用不需要著色器的 InkRipple，避免與受測行為無關的例外
-        theme: ThemeData(splashFactory: InkRipple.splashFactory),
-      ),
+      child: MaterialApp.router(routerConfig: router),
     ));
     await tester.pumpAndSettle();
     return router;
