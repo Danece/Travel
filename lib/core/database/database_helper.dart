@@ -5,6 +5,9 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../features/marker/data/datasources/marker_table.dart';
+import 'database_snapshot.dart';
+
+export 'database_snapshot.dart';
 
 // ── 資料庫版本紀錄 ────────────────────────────────────────────────────────────
 //
@@ -165,6 +168,138 @@ class DatabaseHelper {
     if (override != null) return override;
     final dbPath = await getDatabasesPath();
     return join(dbPath, _kDatabaseFileName);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 一致性快照（建立備份用）
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 僅供測試使用：快照檔複製完成、驗證之前呼叫，可用來竄改快照以模擬驗證失敗
+  @visibleForTesting
+  Future<void> Function(String snapshotPath)? debugAfterSnapshotCopy;
+
+  /// 把目前資料庫複製成一份一致的快照到 [destPath]，並驗證後回傳結果。
+  ///
+  /// 流程：
+  ///   a. PRAGMA wal_checkpoint(TRUNCATE)：WAL 模式下把資料寫回主檔；
+  ///      rollback journal 模式下無作用、無害
+  ///   b. 在同一個 transaction 內讀取各表即時筆數並複製主檔；
+  ///      transaction 持有讀取鎖，複製期間不會有其他寫入提交進主檔，
+  ///      本 App 其他對同一連線的操作也會排隊等待
+  ///   c. 以唯讀方式開啟快照：integrity_check 必須為 ok、各表筆數必須與 b 一致
+  ///   d. 讀取 PRAGMA journal_mode 回傳，讓 manifest 記錄實機實際模式
+  ///
+  /// 任何一步失敗都會刪除 [destPath]（含其旁邊的 -journal/-wal/-shm）並把錯誤往上拋。
+  Future<DatabaseSnapshot> createSnapshot(String destPath) async {
+    final db = await database;
+    final srcPath = await getDatabasePath();
+
+    try {
+      // a. checkpoint
+      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+
+      // b. 同一個 transaction 內：計數 + 複製主檔
+      late final Map<String, int> liveCounts;
+      await db.transaction((txn) async {
+        liveCounts = await _countSnapshotTables(txn);
+        await _copyFileStreaming(srcPath, destPath);
+      });
+
+      await debugAfterSnapshotCopy?.call(destPath);
+
+      // c. 驗證快照
+      await _verifySnapshot(destPath, liveCounts);
+
+      // d. journal_mode 與 schema 版本
+      final journalRows = await db.rawQuery('PRAGMA journal_mode');
+      final journalMode =
+          '${journalRows.first.values.first}'.toLowerCase();
+      final schemaVersion = await db.getVersion();
+
+      return DatabaseSnapshot(
+        path: destPath,
+        schemaVersion: schemaVersion,
+        journalMode: journalMode,
+        counts: SnapshotTableCounts.fromTableMap(liveCounts),
+      );
+    } catch (_) {
+      await _deleteDatabaseFiles(destPath);
+      rethrow;
+    }
+  }
+
+  /// 讀取快照相關各表的筆數；表不存在時記 0
+  static Future<Map<String, int>> _countSnapshotTables(
+      DatabaseExecutor db) async {
+    final existing = (await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    ))
+        .map((r) => r['name'] as String)
+        .toSet();
+
+    final counts = <String, int>{};
+    for (final table in SnapshotTableCounts.tableNames) {
+      if (!existing.contains(table)) {
+        counts[table] = 0;
+        continue;
+      }
+      final rows = await db.rawQuery('SELECT COUNT(*) AS c FROM $table');
+      counts[table] = rows.first['c']! as int;
+    }
+    return counts;
+  }
+
+  /// 唯讀開啟快照檢查完整性與筆數；不符時拋出 [SnapshotVerificationException]
+  Future<void> _verifySnapshot(
+      String snapshotPath, Map<String, int> expectedCounts) async {
+    final snap = await _factory.openDatabase(
+      snapshotPath,
+      options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+    );
+    try {
+      final integrity = await snap.rawQuery('PRAGMA integrity_check');
+      final results = integrity.map((r) => '${r.values.first}').toList();
+      if (results.length != 1 || results.single != 'ok') {
+        throw SnapshotVerificationException(
+          'integrity_check 失敗：${results.join('; ')}',
+        );
+      }
+
+      final actualCounts = await _countSnapshotTables(snap);
+      for (final table in SnapshotTableCounts.tableNames) {
+        if (actualCounts[table] != expectedCounts[table]) {
+          throw SnapshotVerificationException(
+            '$table 筆數不一致：即時 ${expectedCounts[table]}，'
+            '快照 ${actualCounts[table]}',
+          );
+        }
+      }
+    } finally {
+      await snap.close();
+    }
+  }
+
+  /// 以串流方式複製檔案（不把整個 DB 載入記憶體）
+  static Future<void> _copyFileStreaming(String src, String dest) async {
+    await File(dest).parent.create(recursive: true);
+    final sink = File(dest).openWrite();
+    try {
+      await sink.addStream(File(src).openRead());
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+  }
+
+  /// 刪除快照檔（含旁邊的 -journal / -wal / -shm）；檔案不存在時不做事
+  static Future<void> deleteSnapshot(String path) => _deleteDatabaseFiles(path);
+
+  /// 刪除資料庫檔與旁邊可能產生的 -journal / -wal / -shm
+  static Future<void> _deleteDatabaseFiles(String path) async {
+    for (final suffix in const ['', '-journal', '-wal', '-shm']) {
+      final f = File('$path$suffix');
+      if (await f.exists()) await f.delete();
+    }
   }
 
   /// 關閉並清除快取，讓下次 [database] 重新開啟（還原備份後呼叫）
