@@ -21,9 +21,10 @@ import 'package:travel_mark/features/backup/domain/entities/backup_file_entity.d
 // ── 假的上傳目標：記錄呼叫，並在上傳當下把 ZIP 內容讀出來（暫存 ZIP 之後會被刪） ──
 
 class FakeUploadTarget implements BackupUploadTarget {
-  FakeUploadTarget({this.failPrepare = false});
+  FakeUploadTarget({this.failPrepare = false, this.failUpload = false});
 
   final bool failPrepare;
+  final bool failUpload;
   int prepareCalls = 0;
   final uploadedNames = <String>[];
   final uploadedBytes = <List<int>>[];
@@ -39,6 +40,7 @@ class FakeUploadTarget implements BackupUploadTarget {
   @override
   Future<BackupFileEntity> upload(
       String folderId, String zipPath, String fileName) async {
+    if (failUpload) throw const SocketException('上傳中斷');
     uploadedNames.add(fileName);
     uploadedBytes.add(File(zipPath).readAsBytesSync());
     return BackupFileEntity(
@@ -308,6 +310,21 @@ void main() {
     expect(leftoversIn(downloadsDir), isEmpty);
 
     await missingHelper.closeDatabase();
+  });
+
+  test('上傳失敗：不執行 Drive 舊備份清理，暫存檔清空（沿用原本流程順序）', () async {
+    await seed();
+    final failing = FakeUploadTarget(failUpload: true);
+
+    await expectLater(
+        repo(failing).createBackup(), throwsA(isA<SocketException>()));
+
+    expect(failing.prepareCalls, 1);
+    expect(failing.uploadedNames, isEmpty);
+    expect(failing.prunedFolders, isEmpty, reason: '上傳失敗不可清理舊備份');
+    expect(leftoversIn(tmpDir), isEmpty, reason: '暫存快照與 ZIP 要刪除');
+    // 原本的順序是「先複製到 Downloads 再上傳」，所以本機副本仍會留下
+    expect(leftoversIn(downloadsDir), hasLength(1));
   });
 
   test('沒有 photos/ 資料夾時，ZIP 只含 travel_mark.db 與 manifest.json', () async {

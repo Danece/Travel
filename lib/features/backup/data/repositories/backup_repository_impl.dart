@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/services/google_auth_service.dart';
+import '../../domain/backup_retention.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../../domain/repositories/backup_repository.dart';
 
@@ -423,19 +424,24 @@ class BackupRepositoryImpl implements BackupRepository {
     return _toEntity(created);
   }
 
+  /// 只保留最近 [_maxBackups] 份；要刪哪些由純函式 [selectBackupsToPrune] 決定。
+  /// Drive 呼叫與原本相同（同一個查詢條件與排序、逐一刪除），
+  /// 只多取 createdTime 讓純函式自行依時間排序。
   Future<void> _pruneOldBackups(drive.DriveApi api, String folderId) async {
     final result = await api.files.list(
       q: "'$folderId' in parents and trashed = false",
       orderBy: 'createdTime desc',
       spaces: 'drive',
-      $fields: 'files(id)',
+      $fields: 'files(id,createdTime)',
     );
 
-    final files = result.files ?? [];
-    if (files.length <= _maxBackups) return;
+    final records = [
+      for (final f in result.files ?? const <drive.File>[])
+        if (f.id != null) (id: f.id!, createdTime: f.createdTime),
+    ];
 
-    for (final file in files.skip(_maxBackups)) {
-      await api.files.delete(file.id!);
+    for (final id in selectBackupsToPrune(records, keep: _maxBackups)) {
+      await api.files.delete(id);
     }
   }
 
