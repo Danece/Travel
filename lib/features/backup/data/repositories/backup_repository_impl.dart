@@ -13,6 +13,10 @@ import '../../../../core/errors/failures.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../domain/backup_retention.dart';
 import '../../domain/entities/backup_file_entity.dart';
+import '../../domain/entities/restore_entities.dart';
+import '../restore/backup_restorer.dart';
+
+export '../restore/backup_restorer.dart' show BackupDownloadSource;
 import '../../domain/repositories/backup_repository.dart';
 
 const _driveFolderName = 'TravelMark';
@@ -20,7 +24,6 @@ const _folderMime = 'application/vnd.google-apps.folder';
 const _fileFields = 'id,name,size,createdTime';
 const _maxBackups = 5;
 const _kDbEntryName = 'travel_mark.db';
-const _kPhotosPrefix = 'photos/';
 const _kManifestEntryName = 'manifest.json';
 const _maxDownloadRetries = 3;
 
@@ -49,17 +52,19 @@ abstract interface class BackupUploadTarget {
 }
 
 class BackupRepositoryImpl implements BackupRepository {
-  /// 所有參數都可省略，省略時行為與原本相同（正式環境）。
-  /// 注入點僅影響「建立備份」流程；還原流程維持原樣。
+  /// 所有參數都可省略，省略時為正式環境（Google Drive、平台預設目錄）。
+  /// 測試時可注入暫存資料夾、假的上傳目標與下載來源。
   BackupRepositoryImpl({
     DatabaseHelper? databaseHelper,
     BackupUploadTarget Function()? uploadTargetFactory,
+    BackupDownloadSource Function()? downloadSourceFactory,
     Future<Directory> Function()? temporaryDirectory,
     Future<Directory> Function()? documentsDirectory,
     Future<Directory> Function()? downloadsDirectory,
     Future<String> Function()? appVersion,
   })  : _db = databaseHelper ?? DatabaseHelper.instance,
         _uploadTargetFactory = uploadTargetFactory,
+        _downloadSourceFactory = downloadSourceFactory,
         _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
         _documentsDirectory =
             documentsDirectory ?? getApplicationDocumentsDirectory,
@@ -68,6 +73,7 @@ class BackupRepositoryImpl implements BackupRepository {
 
   final DatabaseHelper _db;
   final BackupUploadTarget Function()? _uploadTargetFactory;
+  final BackupDownloadSource Function()? _downloadSourceFactory;
   final Future<Directory> Function() _temporaryDirectory;
   final Future<Directory> Function() _documentsDirectory;
   final Future<Directory> Function() _downloadsDirectory;
@@ -143,53 +149,31 @@ class BackupRepositoryImpl implements BackupRepository {
   // 還原備份
   // ══════════════════════════════════════════════════════════════════════════
 
-  /// 流程：
-  ///   1. 串流下載 ZIP 至暫存檔（含重試，不把整個 ZIP 載入記憶體）
-  ///   2. 從暫存檔解壓縮 DB 與照片
-  ///   3. 清理暫存檔
+  // 詳細流程見 BackupRestorer。這裡只負責組好相依項目：
+  // 資料庫、暫存目錄、文件目錄（photos/、restore_safety/）、下載來源。
+
+  BackupRestorer _restorer() => BackupRestorer(
+        database: _db,
+        temporaryDirectory: _temporaryDirectory,
+        documentsDirectory: _documentsDirectory,
+        downloadSource:
+            _downloadSourceFactory?.call() ?? _DriveDownloadSource(this),
+      );
+
+  /// 下載、解壓、驗證；不動正式資料。回傳的結果交給 UI 顯示確認對話框
   @override
-  Future<void> restoreBackup(String fileId) async {
-    final api = await _getDriveApi();
+  Future<PreparedRestore> prepareRestore(String fileId) =>
+      _restorer().prepare(fileId);
 
-    final tempDir = await getTemporaryDirectory();
-    final tempZipPath = p.join(tempDir.path, 'restore_temp.zip');
+  /// 使用者確認後執行還原（含保險副本與失敗回復）
+  @override
+  Future<RestoreResult> applyRestore(PreparedRestore prepared) =>
+      _restorer().apply(prepared);
 
-    try {
-      // 1. 串流下載至暫存檔（網路中斷時自動重試）
-      await _downloadWithRetry(api, fileId, tempZipPath);
-
-      // 2. 從暫存檔解壓縮
-      // InputFileStream 是 lazy 讀取：decodeBuffer 只讀目錄結構，
-      // file.content 才真正讀取各檔內容，因此 close() 必須在迴圈結束後才能呼叫。
-      final inputStream = InputFileStream(tempZipPath);
-      final archive = ZipDecoder().decodeBuffer(inputStream);
-
-      await DatabaseHelper.instance.closeDatabase();
-      final dbPath = await DatabaseHelper.instance.getDatabasePath();
-      final docsDir = await getApplicationDocumentsDirectory();
-
-      try {
-        for (final file in archive) {
-          if (!file.isFile) continue;
-          final data = file.content as List<int>;
-
-          if (file.name == _kDbEntryName) {
-            await File(dbPath).writeAsBytes(data);
-          } else if (file.name.startsWith(_kPhotosPrefix)) {
-            final photoPath = p.join(docsDir.path, file.name);
-            await Directory(p.dirname(photoPath)).create(recursive: true);
-            await File(photoPath).writeAsBytes(data);
-          }
-        }
-      } finally {
-        inputStream.close();
-      }
-    } finally {
-      // 3. 清理暫存 ZIP
-      final tmp = File(tempZipPath);
-      if (tmp.existsSync()) await tmp.delete();
-    }
-  }
+  /// 使用者取消：清理暫存，資料不動
+  @override
+  Future<void> cancelRestore(PreparedRestore prepared) =>
+      _restorer().cancel(prepared);
 
   /// 下載 Drive 檔案至本機路徑，失敗時最多重試 [_maxDownloadRetries] 次。
   /// 每先向 Metadata API 取得精確檔案大小，下載後逐次驗證是否完整。
@@ -479,4 +463,18 @@ class _DriveUploadTarget implements BackupUploadTarget {
   @override
   Future<void> pruneOldBackups(String folderId) async =>
       _repo._pruneOldBackups(await _driveApi, folderId);
+}
+
+// ── 正式環境的還原下載來源：Google Drive ──────────────────────────────────────
+//
+// 沿用原本的 _downloadWithRetry（最多重試 3 次、以 metadata 大小校驗完整性）。
+
+class _DriveDownloadSource implements BackupDownloadSource {
+  _DriveDownloadSource(this._repo);
+
+  final BackupRepositoryImpl _repo;
+
+  @override
+  Future<void> download(String fileId, String destPath) async =>
+      _repo._downloadWithRetry(await _repo._getDriveApi(), fileId, destPath);
 }

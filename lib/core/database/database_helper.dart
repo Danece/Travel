@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -51,7 +52,47 @@ class DatabaseHelper {
 
   DatabaseFactory get _factory => _factoryOverride ?? databaseFactory;
 
+  /// 目前 App 的資料庫 schema 版本（還原時用來拒絕較新版本的備份）
+  static const int currentSchemaVersion = _kDatabaseVersion;
+
+  /// 此實例使用的 sqflite factory（還原流程以唯讀方式開啟暫存資料庫時使用同一個）
+  DatabaseFactory get factory => _factory;
+
+  // ── 維護鎖（還原替換資料庫期間使用）──────────────────────────────────────
+  //
+  // 還原時會關閉資料庫、替換檔案、再重新開啟。若這段期間 UI 或其他 provider
+  // 呼叫 [database]，可能在檔案替換到一半時開啟舊檔，造成半還原狀態。
+  // 因此 [runExclusive] 執行期間，只有在其 Zone 內的呼叫可以取得資料庫，
+  // 其他呼叫端會等待維護結束後才繼續。
+
+  static final Object _maintenanceZoneKey = Object();
+  Completer<void>? _maintenance;
+
+  bool get _inOwnMaintenanceZone =>
+      identical(Zone.current[_maintenanceZoneKey], this);
+
+  /// 獨佔執行 [action]；期間其他地方對 [database] 的呼叫會等待
+  Future<T> runExclusive<T>(Future<T> Function() action) async {
+    if (_inOwnMaintenanceZone) return action(); // 已在維護中（巢狀呼叫）
+    while (_maintenance != null) {
+      await _maintenance!.future; // 另一個維護作業進行中，排隊
+    }
+    final lock = Completer<void>();
+    _maintenance = lock;
+    try {
+      return await runZoned(action, zoneValues: {_maintenanceZoneKey: this});
+    } finally {
+      _maintenance = null;
+      lock.complete();
+    }
+  }
+
   Future<Database> get database async {
+    // 維護期間，維護流程以外的呼叫端先等待
+    while (_maintenance != null && !_inOwnMaintenanceZone) {
+      await _maintenance!.future;
+    }
+
     final db = _db;
     if (db != null) return db;
 
@@ -307,6 +348,14 @@ class DatabaseHelper {
     final rows = await db
         .rawQuery('SELECT COUNT(*) AS c FROM ${MarkerTable.tableName}');
     return rows.first['c']! as int;
+  }
+
+  /// 目前各表筆數（markers / trips / trip_stops / trip_expenses，表不存在為 0）；
+  /// 資料庫檔案不存在時回傳 null，且不會建立資料庫
+  Future<SnapshotTableCounts?> tableCountsIfExists() async {
+    if (!await databaseFileExists()) return null;
+    return SnapshotTableCounts.fromTableMap(
+        await _countSnapshotTables(await database));
   }
 
   /// 刪除快照檔（含旁邊的 -journal / -wal / -shm）；檔案不存在時不做事

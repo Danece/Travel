@@ -209,6 +209,41 @@ class AppLocalizations {
   String backupDoneWithPath(String name, String path) =>
       isEn ? 'Saved to $path\nUploaded to Google Drive: $name'
            : '已儲存至 $path\n並同步至 Google Drive：$name';
+  // ── 安全還原 ──────────────────────────────────────────────────────────────
+  String restoreBackupContents(int markers, int trips) => isEn
+      ? 'Backup: $markers markers, $trips trips'
+      : '備份內容：$markers 筆標記、$trips 趟旅程';
+  String restoreCurrentContents(int markers, int trips) => isEn
+      ? 'Current: $markers markers, $trips trips'
+      : '目前資料：$markers 筆標記、$trips 趟旅程';
+  String get restoreFewerMarkersWarning =>
+      isEn ? 'The backup has fewer markers than you have now' : '備份的標記比目前少';
+  String get restoreReplaceExplanation => isEn
+      ? 'Restoring replaces all current data with the backup. Data that exists now but not in the backup will not be kept. A safety copy is saved automatically before restoring.'
+      : '還原會以備份取代目前的全部資料。目前有、但備份沒有的資料將不會保留。還原前會自動保留一份保險副本。';
+  String restoreSuccessCount(int markers) => isEn
+      ? 'Restore successful: $markers markers restored'
+      : '還原成功！已還原 $markers 筆標記';
+  String restoreMissingPhotos(int count) => isEn
+      ? '$count photo files are not in the backup'
+      : '有 $count 張照片檔案不在備份中';
+  String get restoreRejectDatabaseMissing =>
+      isEn ? 'No database found in the backup' : '備份檔中找不到資料庫';
+  String get restoreRejectNewerVersion => isEn
+      ? 'This backup is from a newer version. Please update the app first.'
+      : '此備份來自較新版本，請先更新 App';
+  String get restoreRejectIntegrity => isEn
+      ? 'The backup database is corrupted and cannot be restored'
+      : '備份資料庫已損毀，無法還原';
+  String get restoreRejectNotTravelMark =>
+      isEn ? 'This is not a valid TravelMark backup' : '這不是有效的 TravelMark 備份';
+  String get restoreRejectUnsafePath => isEn
+      ? 'The backup contains unsafe file paths and was rejected'
+      : '備份檔包含不安全的檔案路徑，已拒絕還原';
+  String restoreFailedRolledBack(String cause) => isEn
+      ? 'Restore failed. Your previous data has been restored. ($cause)'
+      : '還原失敗，已回復到還原前的資料（$cause）';
+
   String get backupDatabaseMissing =>
       isEn ? 'Database not found. Unable to back up.' : '找不到資料庫，無法備份';
   String get emptyBackupConfirmTitle => isEn ? 'No Markers' : '沒有任何標記';
