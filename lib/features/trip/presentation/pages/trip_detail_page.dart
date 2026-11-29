@@ -4,13 +4,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../marker/domain/entities/marker_category.dart';
+import '../../../marker/presentation/models/map_picker_result.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_stop_entity.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
+import '../widgets/marker_pick_sheet.dart';
 import '../widgets/trip_widgets.dart';
+import 'stop_edit_page.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TripDetailPage：旅程詳情（/trips/:id）
@@ -18,13 +21,21 @@ import '../widgets/trip_widgets.dart';
 //
 // - 頂部：名稱、日期區間、國家、預算、狀態；右上角編輯
 // - Day 1 … Day N 分頁（N 由起訖日期計算；若有地點超出也會顯示到該天）
-// - 分頁內列出該天地點；標記已被刪除的地點照常顯示（資料層已把關聯視為空）
-// - 本批：地點點擊只提示、底部「從地圖新增」「選已有標記」先停用
+// - 分頁內列出該天地點：長按拖曳排序（放開後呼叫 reorderStops），點擊進入編輯
+// - 底部：「從地圖新增」「選已有標記」，都加入「目前選中的 Day」
+// - 地點狀態只顯示，不提供變更（到達判定屬於後續版本）
 
 class TripDetailPage extends ConsumerWidget {
-  const TripDetailPage({super.key, required this.tripId});
+  const TripDetailPage({
+    super.key,
+    required this.tripId,
+    this.pickLocation = pickLocationOnMap,
+  });
 
   final String tripId;
+
+  /// 「從地圖新增」的選點方式；預設開啟 MapPickerPage，測試時可替換
+  final Future<MapPickerResult?> Function(BuildContext context) pickLocation;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -62,70 +73,164 @@ class TripDetailPage extends ConsumerWidget {
               : trip == null
                   ? TripNotFoundView(
                       l10n: l10n, onBack: () => context.go('/trips'))
-                  : _TripDetailBody(trip: trip, stops: stops!, l10n: l10n),
-      bottomNavigationBar:
-          trip == null ? null : _NextBatchActions(l10n: l10n),
+                  : _TripDetailBody(
+                      trip: trip,
+                      stops: stops!,
+                      l10n: l10n,
+                      pickLocation: pickLocation,
+                    ),
     );
   }
 }
 
-class _TripDetailBody extends StatelessWidget {
+class _TripDetailBody extends ConsumerStatefulWidget {
   const _TripDetailBody({
     required this.trip,
     required this.stops,
     required this.l10n,
+    required this.pickLocation,
   });
 
   final TripEntity trip;
   final List<TripStopEntity> stops;
   final AppLocalizations l10n;
+  final Future<MapPickerResult?> Function(BuildContext context) pickLocation;
+
+  @override
+  ConsumerState<_TripDetailBody> createState() => _TripDetailBodyState();
+}
+
+class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
+    with TickerProviderStateMixin {
+  late TabController _tabs;
+
+  int get _tabCount => tripTabCount(widget.trip, widget.stops);
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: _tabCount, vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(_TripDetailBody old) {
+    super.didUpdateWidget(old);
+    // 天數改變（編輯日期、地點移到超出範圍的天）時重建，盡量停留在原本的天
+    if (_tabs.length != _tabCount) {
+      final keep = _tabs.index.clamp(0, _tabCount - 1);
+      _tabs.dispose();
+      _tabs = TabController(length: _tabCount, vsync: this, initialIndex: keep);
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  /// 目前選中的 Day（0 起算）
+  int get _currentDay => _tabs.index;
+
+  void _openStop(TripStopEntity stop) => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => StopEditPage.edit(
+            trip: widget.trip,
+            stop: stop,
+            pickLocation: widget.pickLocation,
+          ),
+        ),
+      );
+
+  /// 從地圖新增：先選點，再開啟新增地點頁（座標已填入）
+  Future<void> _addFromMap() async {
+    final day = _currentDay;
+    final picked = await widget.pickLocation(context);
+    if (picked == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StopEditPage.create(
+          trip: widget.trip,
+          initialDayIndex: day,
+          initialLatitude: picked.latLng.latitude,
+          initialLongitude: picked.latLng.longitude,
+          detectedCountry: picked.detectedCountry,
+          pickLocation: widget.pickLocation,
+        ),
+      ),
+    );
+  }
+
+  /// 選已有標記：加入目前選中的 Day，結束後顯示結果
+  Future<void> _pickMarkers() async {
+    final l10n = widget.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await showMarkerPickSheet(
+      context,
+      tripId: widget.trip.id,
+      dayIndex: _currentDay,
+    );
+    if (result == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+          SnackBar(content: Text(markerPickResultMessage(result, l10n))));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final tabCount = tripTabCount(trip, stops);
+    final trip = widget.trip;
+    final l10n = widget.l10n;
+    final tabCount = _tabCount;
 
-    // 天數改變（例如編輯日期）時重建 TabController
-    return DefaultTabController(
-      key: ValueKey(tabCount),
-      length: tabCount,
-      child: Column(
-        children: [
-          _TripHeader(trip: trip, l10n: l10n),
-          TabBar(
-            isScrollable: tabCount > 4,
-            tabAlignment: tabCount > 4 ? TabAlignment.start : null,
-            tabs: [
+    return Column(
+      children: [
+        _TripHeader(trip: trip, l10n: l10n),
+        TabBar(
+          controller: _tabs,
+          isScrollable: tabCount > 4,
+          tabAlignment: tabCount > 4 ? TabAlignment.start : null,
+          tabs: [
+            for (var i = 0; i < tabCount; i++)
+              Tab(
+                height: 56,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l10n.tripDayTab(i + 1)),
+                    Text(
+                      formatTripShortDate(tripDayDate(trip, i), l10n),
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: TabBarView(
+            controller: _tabs,
+            children: [
               for (var i = 0; i < tabCount; i++)
-                Tab(
-                  height: 56,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l10n.tripDayTab(i + 1)),
-                      Text(
-                        formatTripShortDate(tripDayDate(trip, i), l10n),
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                    ],
-                  ),
+                _DayStopList(
+                  key: ValueKey('day-$i'),
+                  tripId: trip.id,
+                  dayIndex: i,
+                  stops: widget.stops.where((s) => s.dayIndex == i).toList(),
+                  currency: trip.currency,
+                  l10n: l10n,
+                  onTapStop: _openStop,
                 ),
             ],
           ),
-          const Divider(height: 1),
-          Expanded(
-            child: TabBarView(
-              children: [
-                for (var i = 0; i < tabCount; i++)
-                  _DayStopList(
-                    stops: stops.where((s) => s.dayIndex == i).toList(),
-                    currency: trip.currency,
-                    l10n: l10n,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+        _BottomActions(
+          l10n: l10n,
+          onAddFromMap: _addFromMap,
+          onPickMarkers: _pickMarkers,
+        ),
+      ],
     );
   }
 }
@@ -190,22 +295,62 @@ class _TripHeader extends StatelessWidget {
   }
 }
 
-// ── 單日地點列表 ──────────────────────────────────────────────────────────────
+// ── 單日地點列表（長按拖曳排序）─────────────────────────────────────────────
 
-class _DayStopList extends StatelessWidget {
+class _DayStopList extends ConsumerStatefulWidget {
   const _DayStopList({
+    super.key,
+    required this.tripId,
+    required this.dayIndex,
     required this.stops,
     required this.currency,
     required this.l10n,
+    required this.onTapStop,
   });
 
+  final String tripId;
+  final int dayIndex;
   final List<TripStopEntity> stops;
   final String currency;
   final AppLocalizations l10n;
+  final ValueChanged<TripStopEntity> onTapStop;
+
+  @override
+  ConsumerState<_DayStopList> createState() => _DayStopListState();
+}
+
+class _DayStopListState extends ConsumerState<_DayStopList> {
+  /// 畫面上的順序：拖曳放開後先在本地更新，避免等待重新載入時畫面跳回原位
+  late List<TripStopEntity> _items = List.of(widget.stops);
+
+  @override
+  void didUpdateWidget(_DayStopList old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.stops, widget.stops)) _items = List.of(widget.stops);
+  }
+
+  Future<void> _onReorder(int oldIndex, int newIndex) async {
+    final before = List.of(_items);
+    setState(() {
+      // ReorderableListView 往下拖時 newIndex 會多算被移走的那一格
+      if (newIndex > oldIndex) newIndex -= 1;
+      _items.insert(newIndex, _items.removeAt(oldIndex));
+    });
+    try {
+      await ref.read(tripNotifierProvider.notifier).reorderStops(
+          widget.tripId, widget.dayIndex, [for (final s in _items) s.id]);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _items = before); // 失敗：恢復原本順序
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${widget.l10n.tripReorderFailed}：$e')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (stops.isEmpty) {
+    final l10n = widget.l10n;
+    if (_items.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -222,110 +367,140 @@ class _DayStopList extends StatelessWidget {
       );
     }
 
-    return ListView.separated(
+    // 預設行為：行動裝置長按拖曳、桌面顯示拖曳把手
+    return ReorderableListView.builder(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
-      itemCount: stops.length,
-      separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
+      itemCount: _items.length,
+      onReorder: _onReorder,
       itemBuilder: (context, i) => _StopTile(
-        stop: stops[i],
-        currency: currency,
+        key: ValueKey(_items[i].id),
+        stop: _items[i],
+        currency: widget.currency,
         l10n: l10n,
+        onTap: () => widget.onTapStop(_items[i]),
       ),
     );
   }
 }
 
+// ── 地點列 ────────────────────────────────────────────────────────────────────
+//
+// 顯示：時間（若有）、名稱、種類圖示、預算；來自標記時加註「來自標記」；
+// 狀態只顯示（已抵達打勾、略過加刪除線）。標記已被刪除的地點照常顯示。
+
 class _StopTile extends StatelessWidget {
   const _StopTile({
+    super.key,
     required this.stop,
     required this.currency,
     required this.l10n,
+    required this.onTap,
   });
 
   final TripStopEntity stop;
   final String currency;
   final AppLocalizations l10n;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // 種類沿用標記分類的圖示；沒有分類時顯示 📍
     final emoji = stop.category == null
         ? '📍'
         : MarkerCategory.fromString(stop.category!).emoji;
     final skipped = stop.status == StopStatus.skipped;
 
-    return ListTile(
-      onTap: () => ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.tripStopEditComingSoon))),
-      leading: CircleAvatar(
-        backgroundColor: theme.colorScheme.surfaceContainerHighest,
-        child: Text(emoji, style: const TextStyle(fontSize: 20)),
-      ),
-      title: Text(
-        stop.name,
-        style: skipped
-            ? const TextStyle(decoration: TextDecoration.lineThrough)
-            : null,
-      ),
-      subtitle: Row(
-        children: [
-          Text(stop.plannedTime ?? l10n.tripNoTime),
-          if (stop.status == StopStatus.arrived) ...[
-            const SizedBox(width: 6),
-            Icon(Icons.check_circle, size: 14, color: Colors.green.shade600),
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        onTap: onTap,
+        leading: CircleAvatar(
+          backgroundColor: theme.colorScheme.surfaceContainerHighest,
+          child: Text(emoji, style: const TextStyle(fontSize: 20)),
+        ),
+        title: Text(
+          stop.name,
+          style: skipped
+              ? const TextStyle(decoration: TextDecoration.lineThrough)
+              : null,
+        ),
+        subtitle: Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (stop.plannedTime != null) Text(stop.plannedTime!),
+            if (stop.status != StopStatus.pending)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (stop.status == StopStatus.arrived)
+                    Icon(Icons.check_circle,
+                        size: 14, color: Colors.green.shade600),
+                  const SizedBox(width: 2),
+                  Text(l10n.stopStatusLabel(stop.status),
+                      style: theme.textTheme.labelSmall),
+                ],
+              ),
+            if (stop.sourceMarkerId != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  l10n.tripFromMarker,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSecondaryContainer),
+                ),
+              ),
           ],
-        ],
+        ),
+        trailing: stop.budget == null
+            ? null
+            : Text(formatTripMoney(stop.budget!, currency),
+                style: theme.textTheme.bodySmall),
       ),
-      trailing: stop.budget == null
-          ? null
-          : Text(formatTripMoney(stop.budget!, currency),
-              style: theme.textTheme.bodySmall),
     );
   }
 }
 
-// ── 底部操作（本批先停用）────────────────────────────────────────────────────
+// ── 底部操作 ──────────────────────────────────────────────────────────────────
 
-class _NextBatchActions extends StatelessWidget {
-  const _NextBatchActions({required this.l10n});
+class _BottomActions extends StatelessWidget {
+  const _BottomActions({
+    required this.l10n,
+    required this.onAddFromMap,
+    required this.onPickMarkers,
+  });
 
   final AppLocalizations l10n;
+  final VoidCallback onAddFromMap;
+  final VoidCallback onPickMarkers;
 
   @override
   Widget build(BuildContext context) {
-    Widget disabled(IconData icon, String label) => Expanded(
-          child: OutlinedButton(
-            onPressed: null,
-            style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 8)),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 18),
-                    const SizedBox(width: 6),
-                    Text(label),
-                  ],
-                ),
-                Text(l10n.tripComingNextBatch,
-                    style: Theme.of(context).textTheme.labelSmall),
-              ],
-            ),
-          ),
-        );
-
     return SafeArea(
+      top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: Row(
           children: [
-            disabled(Icons.add_location_alt_outlined, l10n.tripAddFromMap),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: onAddFromMap,
+                icon: const Icon(Icons.add_location_alt_outlined),
+                label: Text(l10n.tripAddFromMap),
+              ),
+            ),
             const SizedBox(width: 12),
-            disabled(Icons.bookmarks_outlined, l10n.tripPickMarkers),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: onPickMarkers,
+                icon: const Icon(Icons.bookmarks_outlined),
+                label: Text(l10n.tripPickMarkers),
+              ),
+            ),
           ],
         ),
       ),

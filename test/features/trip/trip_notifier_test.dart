@@ -109,6 +109,36 @@ void main() {
     await expectFlagged('刪除旅程', () => notifier().deleteTrip(trip.id));
   });
 
+  test('updateStop：改所在 Day 時排到新那一天最後；同一天不變；已刪除拋 StateError',
+      () async {
+    final trip = await notifier().createTrip(
+        name: 't', startDate: DateTime(2026, 12, 1), endDate: DateTime(2026, 12, 3));
+    Future<String> add(int day, String name) async => (await notifier().addStop(
+            tripId: trip.id, dayIndex: day, name: name, latitude: 1, longitude: 2))
+        .id;
+    final a = await add(0, 'a');
+    await add(1, 'x');
+    await add(1, 'y');
+    final stops = await container.read(tripRepositoryProvider).getStopsByTrip(trip.id);
+    final stopA = stops.firstWhere((s) => s.id == a);
+
+    // 同一天：sortOrder 照傳入值
+    final same = await notifier().updateStop(stopA.copyWith(name: 'a2'));
+    expect(same.sortOrder, stopA.sortOrder);
+
+    // 移到 Day 2：排在 x、y 之後（傳入的 sortOrder 被忽略）
+    final moved =
+        await notifier().updateStop(same.copyWith(dayIndex: 1, sortOrder: 0));
+    expect(moved.sortOrder, 2);
+    final day2 = (await container.read(tripRepositoryProvider).getStopsByTrip(trip.id))
+        .where((s) => s.dayIndex == 1)
+        .map((s) => s.name);
+    expect(day2, ['x', 'y', 'a2']);
+
+    await notifier().deleteStop(tripId: trip.id, stopId: a);
+    await expectLater(notifier().updateStop(moved), throwsStateError);
+  });
+
   test('f-2. 從標記加入但全部被略過（沒有實際異動）時不設定旗標', () async {
     final trip = await notifier().createTrip(
         name: 't', startDate: DateTime(2026, 12, 1), endDate: DateTime(2026, 12, 1));

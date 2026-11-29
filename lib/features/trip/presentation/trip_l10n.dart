@@ -11,7 +11,6 @@ extension TripL10n on AppLocalizations {
   String get tripPlanning => isEn ? 'Trip Planning' : '旅程規劃';
   String get tripDateUnset => isEn ? 'Date not set' : '日期未設定';
   String get tripNotFound => isEn ? 'This trip no longer exists' : '這趟旅程已不存在';
-  String get tripComingNextBatch => isEn ? 'Coming soon' : '下一批提供';
   String tripStopCount(int n) => isEn ? '$n stops' : '$n 個地點';
 
   String tripStatusLabel(TripStatus s) => switch (s) {
@@ -65,9 +64,63 @@ extension TripL10n on AppLocalizations {
   String get tripDayEmpty =>
       isEn ? 'Nothing planned for this day yet' : '這一天還沒有行程';
   String get tripBudgetNotSet => isEn ? 'No budget' : '未設定預算';
-  String get tripStopEditComingSoon =>
-      isEn ? 'Editing will be available in the next batch' : '編輯功能下一批提供';
   String get tripAddFromMap => isEn ? 'Add from map' : '從地圖新增';
   String get tripPickMarkers => isEn ? 'Pick markers' : '選已有標記';
-  String get tripNoTime => '--:--';
+  String get tripFromMarker => isEn ? 'From marker' : '來自標記';
+  String get tripReorderFailed => isEn ? 'Failed to reorder' : '排序失敗';
+
+  String stopStatusLabel(StopStatus s) => switch (s) {
+        StopStatus.pending => isEn ? 'Not visited' : '未抵達',
+        StopStatus.arrived => isEn ? 'Arrived' : '已抵達',
+        StopStatus.skipped => isEn ? 'Skipped' : '已略過',
+      };
+
+  // ── 從已有標記挑選 ──────────────────────────────────────────────────────
+  String get pickMarkersTitle => isEn ? 'Pick from markers' : '從已有標記挑選';
+  String get pickMarkersSearch => isEn ? 'Search by title' : '搜尋標題';
+  String get pickMarkersAllCountries => isEn ? 'All countries' : '全部國家';
+  String get pickMarkersAlreadyAdded => isEn ? 'Added' : '已加入';
+  String get pickMarkersEmpty => isEn ? 'No markers yet' : '還沒有任何標記';
+  String get pickMarkersNoMatch =>
+      isEn ? 'No markers match the filter' : '沒有符合條件的標記';
+  String pickMarkersConfirm(int n) => isEn ? 'Add $n stops' : '加入 $n 個地點';
+  String pickMarkersTarget(int dayNumber) =>
+      isEn ? 'Adding to Day $dayNumber' : '加入到 Day $dayNumber';
+  String pickMarkersAdded(int added, int skipped) => skipped == 0
+      ? (isEn ? 'Added $added stops' : '已加入 $added 個地點')
+      : (isEn
+          ? 'Added $added stops ($skipped already existed and were skipped)'
+          : '已加入 $added 個地點（略過 $skipped 個已存在）');
+  String get pickMarkersAllSkipped => isEn
+      ? 'All selected markers are already in this trip'
+      : '所選標記都已在此旅程中';
+
+  // ── 地點編輯 ────────────────────────────────────────────────────────────
+  String get stopNew => isEn ? 'New Stop' : '新增地點';
+  String get stopEdit => isEn ? 'Edit Stop' : '編輯地點';
+  String get stopName => isEn ? 'Stop name' : '地點名稱';
+  String get stopNameRequired =>
+      isEn ? 'Please enter a stop name' : '請輸入地點名稱';
+  String get stopDay => isEn ? 'Day' : '所在 Day';
+  String get stopTime => isEn ? 'Planned time (optional)' : '預計時間（選填）';
+  String get stopTimeNone => isEn ? 'Not set' : '未設定';
+  String get stopCategory => isEn ? 'Category' : '種類';
+  String get stopCategoryNone => isEn ? 'Not specified' : '不指定';
+  String get stopBudget => isEn ? 'Budget (optional)' : '預算（選填）';
+  String get stopNote => isEn ? 'Note' : '備註';
+  String get stopLocation => isEn ? 'Location' : '座標';
+  String get stopLocationHint =>
+      isEn ? 'Tap to pick again on the map' : '點擊可重新在地圖上選點';
+  String stopDetectedCountry(String country) => isEn
+      ? 'Detected country: $country (for reference only, not saved)'
+      : '偵測到的國家：$country（僅供參考，不會寫入）';
+  String get stopStatusReadOnly => isEn
+      ? 'Arrival tracking will be available in a later version'
+      : '到達判定將於後續版本提供';
+  String get stopDelete => isEn ? 'Delete Stop' : '刪除地點';
+  String get stopDeleteConfirm => isEn
+      ? 'Delete this stop? No markers will be deleted.'
+      : '刪除此地點？不會刪除任何標記。';
+  String get stopNotFound =>
+      isEn ? 'This stop no longer exists' : '這個地點已不存在';
 }

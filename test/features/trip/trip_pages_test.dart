@@ -1,4 +1,4 @@
-// 旅程規劃畫面（第一批）測試
+// 旅程規劃畫面測試（列表、表單、詳情）
 //
 // 以記憶體版的假 TripRepository 取代資料層（覆寫 tripRepositoryProvider），
 // 不碰資料庫，只驗證畫面行為與文案。
@@ -8,125 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
-import 'package:travel_mark/features/trip/domain/entities/add_stops_result.dart';
-import 'package:travel_mark/features/trip/domain/entities/trip_entity.dart';
-import 'package:travel_mark/features/trip/domain/entities/trip_expense_entity.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
-import 'package:travel_mark/features/trip/domain/entities/trip_stop_entity.dart';
-import 'package:travel_mark/features/trip/domain/repositories/trip_repository.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_detail_page.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_form_page.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_list_page.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 import 'package:travel_mark/features/trip/presentation/utils/trip_format.dart';
 
-// ── 記憶體版 repository ───────────────────────────────────────────────────────
-
-class FakeTripRepository implements TripRepository {
-  final trips = <String, TripEntity>{};
-  final stops = <String, TripStopEntity>{};
-  final deletedTripIds = <String>[];
-  final updatedTrips = <TripEntity>[];
-
-  /// 模擬「編輯途中旅程已被刪除」
-  bool throwStateErrorOnUpdate = false;
-
-  @override
-  Future<void> createTrip(TripEntity trip) async => trips[trip.id] = trip;
-
-  @override
-  Future<TripEntity> updateTrip(TripEntity trip) async {
-    if (throwStateErrorOnUpdate || !trips.containsKey(trip.id)) {
-      throw StateError('找不到旅程 ${trip.id}');
-    }
-    updatedTrips.add(trip);
-    return trips[trip.id] = trip;
-  }
-
-  @override
-  Future<void> deleteTrip(String id) async {
-    deletedTripIds.add(id);
-    trips.remove(id);
-    stops.removeWhere((_, s) => s.tripId == id);
-  }
-
-  @override
-  Future<List<TripEntity>> getAllTrips() async => trips.values.toList()
-    ..sort((a, b) => b.startDate.compareTo(a.startDate));
-
-  @override
-  Future<TripEntity?> getTripById(String id) async => trips[id];
-
-  @override
-  Future<List<TripStopEntity>> getStopsByTrip(String tripId) async =>
-      stops.values.where((s) => s.tripId == tripId).toList()
-        ..sort((a, b) => a.dayIndex != b.dayIndex
-            ? a.dayIndex.compareTo(b.dayIndex)
-            : a.sortOrder.compareTo(b.sortOrder));
-
-  @override
-  Future<TripStopEntity> addStop(TripStopEntity stop) async =>
-      stops[stop.id] = stop;
-
-  // 本批畫面用不到的方法
-  @override
-  Future<void> updateStop(TripStopEntity stop) async => stops[stop.id] = stop;
-  @override
-  Future<void> deleteStop(String stopId) async => stops.remove(stopId);
-  @override
-  Future<void> reorderStops(String t, int d, List<String> ids) async {}
-  @override
-  Future<AddStopsResult> addStopsFromMarkers(
-          String t, int d, List<MarkerEntity> m) async =>
-      const AddStopsResult(added: [], skipped: 0);
-  @override
-  Future<void> addExpense(TripExpenseEntity e) async {}
-  @override
-  Future<void> updateExpense(TripExpenseEntity e) async {}
-  @override
-  Future<void> deleteExpense(String id) async {}
-  @override
-  Future<List<TripExpenseEntity>> getExpensesByTrip(String t) async => [];
-}
-
-TripEntity _trip(
-  String id, {
-  String? name,
-  DateTime? start,
-  DateTime? end,
-  TripStatus status = TripStatus.planning,
-  String? country = 'Japan',
-  double? budget = 80000,
-}) =>
-    TripEntity(
-      id: id,
-      name: name ?? '旅程 $id',
-      country: country,
-      startDate: start ?? DateTime(2026, 12, 1),
-      endDate: end ?? DateTime(2026, 12, 3),
-      budget: budget,
-      currency: 'JPY',
-      status: status,
-      createdAt: DateTime(2026, 11, 1),
-      updatedAt: DateTime(2026, 11, 1),
-    );
-
-TripStopEntity _stop(String id, String tripId, int day,
-        {String? time, String? category, String? markerId, int order = 0}) =>
-    TripStopEntity(
-      id: id,
-      tripId: tripId,
-      dayIndex: day,
-      name: '地點 $id',
-      latitude: 35,
-      longitude: 139,
-      plannedTime: time,
-      category: category,
-      markerId: markerId,
-      sortOrder: order,
-      budget: 1500,
-    );
+import 'support/fake_trip_repository.dart';
 
 void main() {
   late FakeTripRepository repo;
@@ -187,18 +76,18 @@ void main() {
       expect(tripDayCountFromDates(epoch, DateTime(2026, 12, 3)), 1);
 
       // 有地點超出日期範圍時，分頁數會延伸到該天
-      final t = _trip('t', start: DateTime(2026, 12, 1), end: DateTime(2026, 12, 2));
+      final t = testTrip('t', start: DateTime(2026, 12, 1), end: DateTime(2026, 12, 2));
       expect(tripTabCount(t, []), 2);
-      expect(tripTabCount(t, [_stop('s', 't', 4)]), 5);
+      expect(tripTabCount(t, [testStop('s', 't', 4)]), 5);
       expect(tripDayDate(t, 2), DateTime(2026, 12, 3));
     });
 
     test('stopsBeyondDayCount 依天數回報超出的地點數', () {
       final stops = [
-        _stop('a', 't', 0),
-        _stop('b', 't', 3),
-        _stop('c', 't', 2),
-        _stop('d', 't', 3),
+        testStop('a', 't', 0),
+        testStop('b', 't', 3),
+        testStop('c', 't', 2),
+        testStop('d', 't', 3),
       ];
       expect(stopsBeyondDayCount(stops, 4), isEmpty);
       expect(stopsBeyondDayCount(stops, 2), {2: 1, 3: 2});
@@ -233,13 +122,13 @@ void main() {
 
     testWidgets('卡片顯示名稱、日期、國家、狀態、地點數量，並依開始日期新到舊',
         (tester) async {
-      repo.trips['old'] = _trip('old',
+      repo.trips['old'] = testTrip('old',
           name: '舊旅程', start: DateTime(2025, 5, 1), end: DateTime(2025, 5, 2),
           status: TripStatus.done);
-      repo.trips['new'] = _trip('new',
+      repo.trips['new'] = testTrip('new',
           name: '新旅程', status: TripStatus.ongoing);
-      repo.stops['s1'] = _stop('s1', 'new', 0);
-      repo.stops['s2'] = _stop('s2', 'new', 1);
+      repo.stops['s1'] = testStop('s1', 'new', 0);
+      repo.stops['s2'] = testStop('s2', 'new', 1);
 
       await pumpApp(tester, '/trips');
 
@@ -257,13 +146,13 @@ void main() {
     });
 
     testWidgets('日期解析為 1970-01-01 時顯示「日期未設定」', (tester) async {
-      repo.trips['t'] = _trip('t', start: DateTime.fromMillisecondsSinceEpoch(0));
+      repo.trips['t'] = testTrip('t', start: DateTime.fromMillisecondsSinceEpoch(0));
       await pumpApp(tester, '/trips');
       expect(find.text('日期未設定'), findsOneWidget);
     });
 
     testWidgets('左滑刪除：確認文案正確，取消不刪、確認才刪', (tester) async {
-      repo.trips['t'] = _trip('t', name: '東京');
+      repo.trips['t'] = testTrip('t', name: '東京');
       await pumpApp(tester, '/trips');
 
       Future<void> swipe() async {
@@ -328,7 +217,7 @@ void main() {
     });
 
     testWidgets('編輯：帶入原本的值，儲存後回到上一頁', (tester) async {
-      repo.trips['t'] = _trip('t', name: '東京', budget: 12000);
+      repo.trips['t'] = testTrip('t', name: '東京', budget: 12000);
       final router = await pumpApp(tester, '/trips/t');
       router.push('/trips/t/edit');
       await tester.pumpAndSettle();
@@ -347,12 +236,12 @@ void main() {
 
     testWidgets('編輯：縮短日期會讓地點超出 → 阻擋儲存並提示，地點不動', (tester) async {
       // 原本 5 天；第 4、5 天有地點
-      repo.trips['t'] = _trip('t',
+      repo.trips['t'] = testTrip('t',
           start: DateTime(2026, 12, 1), end: DateTime(2026, 12, 5));
-      repo.stops['a'] = _stop('a', 't', 0);
-      repo.stops['b'] = _stop('b', 't', 3);
-      repo.stops['c'] = _stop('c', 't', 4);
-      repo.stops['d'] = _stop('d', 't', 4, order: 1);
+      repo.stops['a'] = testStop('a', 't', 0);
+      repo.stops['b'] = testStop('b', 't', 3);
+      repo.stops['c'] = testStop('c', 't', 4);
+      repo.stops['d'] = testStop('d', 't', 4, order: 1);
       await pumpApp(tester, '/trips/t/edit');
 
       // 透過日期選擇器把結束日改成 12/2（只剩 2 天）
@@ -381,7 +270,7 @@ void main() {
     });
 
     testWidgets('儲存時旅程已被刪除（StateError）→ 提示並回到列表', (tester) async {
-      repo.trips['t'] = _trip('t', name: '東京');
+      repo.trips['t'] = testTrip('t', name: '東京');
       final router = await pumpApp(tester, '/trips/t/edit');
       repo.throwStateErrorOnUpdate = true;
 
@@ -399,10 +288,10 @@ void main() {
 
   group('TripDetailPage', () {
     testWidgets('頂部資訊、Day 分頁與日期、地點列表、空白日提示', (tester) async {
-      repo.trips['t'] = _trip('t', name: '東京', status: TripStatus.ongoing);
-      repo.stops['a'] = _stop('a', 't', 0, time: '09:30', category: 'food');
+      repo.trips['t'] = testTrip('t', name: '東京', status: TripStatus.ongoing);
+      repo.stops['a'] = testStop('a', 't', 0, time: '09:30', category: 'food');
       // 標記已被刪除：資料層讀出 markerId 為 null，照常顯示
-      repo.stops['b'] = _stop('b', 't', 0, markerId: null, order: 1);
+      repo.stops['b'] = testStop('b', 't', 0, markerId: null, order: 1);
       await pumpApp(tester, '/trips/t');
 
       expect(find.text('進行中'), findsOneWidget);
@@ -417,7 +306,8 @@ void main() {
       expect(find.text('09:30'), findsOneWidget);
       expect(find.text('🍜'), findsOneWidget);
       expect(find.text('地點 b'), findsOneWidget);
-      expect(find.text('--:--'), findsOneWidget);
+      // 時間只在有設定時顯示（沒有時間的地點不顯示佔位符號）
+      expect(find.text('--:--'), findsNothing);
       expect(find.text('1,500 JPY'), findsNWidgets(2));
 
       await tester.tap(find.text('Day 2'));
@@ -425,28 +315,11 @@ void main() {
       expect(find.text('這一天還沒有行程'), findsOneWidget);
     });
 
-    testWidgets('點地點只顯示提示；底部兩個按鈕停用並標註下一批提供', (tester) async {
-      repo.trips['t'] = _trip('t');
-      repo.stops['a'] = _stop('a', 't', 0);
-      await pumpApp(tester, '/trips/t');
-
-      await tester.tap(find.text('地點 a'));
-      await tester.pump();
-      expect(find.text('編輯功能下一批提供'), findsOneWidget);
-
-      for (final label in ['從地圖新增', '選已有標記']) {
-        final button = tester.widget<OutlinedButton>(
-            find.ancestor(of: find.text(label), matching: find.byType(OutlinedButton)));
-        expect(button.onPressed, isNull, reason: '$label 應停用');
-      }
-      expect(find.text('下一批提供'), findsNWidgets(2));
-    });
-
     testWidgets('日期未設定：顯示「日期未設定」，仍可看到所有地點', (tester) async {
-      repo.trips['t'] = _trip('t',
+      repo.trips['t'] = testTrip('t',
           start: DateTime.fromMillisecondsSinceEpoch(0),
           end: DateTime.fromMillisecondsSinceEpoch(0));
-      repo.stops['a'] = _stop('a', 't', 1);
+      repo.stops['a'] = testStop('a', 't', 1);
       await pumpApp(tester, '/trips/t');
 
       expect(find.text('日期未設定'), findsWidgets);
