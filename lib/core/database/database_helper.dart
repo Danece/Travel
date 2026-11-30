@@ -6,8 +6,11 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../features/marker/data/datasources/marker_table.dart';
+import '../services/preferences_service.dart';
+import 'country_migration_v5.dart';
 import 'database_snapshot.dart';
 
+export 'country_migration_v5.dart' show CountryChange, CountryMigrationSummary;
 export 'database_snapshot.dart';
 
 // ── 資料庫版本紀錄 ────────────────────────────────────────────────────────────
@@ -18,32 +21,74 @@ export 'database_snapshot.dart';
 //       temperature / humidity / weather_icon）
 // v4 → 新增旅程規劃三張表（trips / trip_stops / trip_expenses）
 //       ※ 不修改 markers 表；遷移只做 CREATE TABLE/INDEX IF NOT EXISTS
+// v5 → markers.country 與 trips.country 整合為英文鍵（見 country_migration_v5.dart）
+//       ※ 只 UPDATE 這兩個欄位；不改結構、不刪資料
 
-const int _kDatabaseVersion = 4;
+const int _kDatabaseVersion = 5;
 const String _kDatabaseFileName = 'travel_mark.db';
 
 /// 升級到 v4 前，舊版資料庫的保護性備份副檔名
 /// 例：travel_mark.db → travel_mark.db.pre_v4.bak
 const String kPreV4BackupSuffix = '.pre_v4.bak';
 
-class DatabaseHelper {
-  DatabaseHelper._({String? path, DatabaseFactory? factory})
-      : _pathOverride = path,
-        _factoryOverride = factory;
+/// 升級到 v5 前，舊版資料庫的保護性備份副檔名
+/// 例：travel_mark.db → travel_mark.db.pre_v5.bak
+const String kPreV5BackupSuffix = '.pre_v5.bak';
 
-  /// 正式環境使用的單例：路徑為平台預設的 databases 目錄
-  static final DatabaseHelper instance = DatabaseHelper._();
+/// 遷移前保護備份：版本小於 [beforeVersion] 時建立 [suffix] 的備份
+const List<({int beforeVersion, String suffix})> _kPreMigrationBackups = [
+  (beforeVersion: 4, suffix: kPreV4BackupSuffix),
+  (beforeVersion: 5, suffix: kPreV5BackupSuffix),
+];
+
+/// v5 國家名稱遷移完成且有資料被改動時的回報（交易已提交後才呼叫）
+typedef CountryMigrationReporter = Future<void> Function(
+    CountryMigrationSummary summary);
+
+/// 正式環境的回報方式：寫入一次性摘要（首頁顯示）並標記「有尚未備份的資料」
+Future<void> reportCountryMigrationToPreferences(
+    CountryMigrationSummary summary) async {
+  await PreferencesService.instance
+      .setCountryMigrationSummary(summary.toJsonString());
+  await PreferencesService.instance.setHasUnbackedChanges(true);
+}
+
+class DatabaseHelper {
+  DatabaseHelper._({
+    String? path,
+    DatabaseFactory? factory,
+    CountryMigrationReporter? onCountryMigration,
+  })  : _pathOverride = path,
+        _factoryOverride = factory,
+        _onCountryMigration = onCountryMigration;
+
+  /// 正式環境使用的單例：路徑為平台預設的 databases 目錄；
+  /// v5 遷移摘要寫入 SharedPreferences
+  static final DatabaseHelper instance = DatabaseHelper._(
+      onCountryMigration: reportCountryMigrationToPreferences);
 
   /// 建立指向 [path] 的獨立實例（不是單例，不影響 [instance]）
   ///
   /// 主要給測試使用，例如搭配 sqflite_common_ffi 與暫存資料夾：
   /// `DatabaseHelper.forPath(p, factory: databaseFactoryFfi)`。
   /// [factory] 省略時使用 sqflite 的全域 [databaseFactory]。
-  factory DatabaseHelper.forPath(String path, {DatabaseFactory? factory}) =>
-      DatabaseHelper._(path: path, factory: factory);
+  /// [onCountryMigration] 省略時不回報 v5 遷移摘要（測試不需 SharedPreferences）。
+  factory DatabaseHelper.forPath(
+    String path, {
+    DatabaseFactory? factory,
+    CountryMigrationReporter? onCountryMigration,
+  }) =>
+      DatabaseHelper._(
+          path: path, factory: factory, onCountryMigration: onCountryMigration);
 
   final String? _pathOverride;
   final DatabaseFactory? _factoryOverride;
+  final CountryMigrationReporter? _onCountryMigration;
+
+  /// 最近一次開啟資料庫時執行的 v5 國家遷移摘要（沒有執行遷移時為 null）。
+  /// 還原流程用它判斷「還原的舊備份是否在升級時被改動」。
+  CountryMigrationSummary? get lastCountryMigration => _lastCountryMigration;
+  CountryMigrationSummary? _lastCountryMigration;
 
   Database? _db;
 
@@ -113,10 +158,14 @@ class DatabaseHelper {
   Future<Database> _open() async {
     final path = await getDatabasePath();
 
-    // 遷移前保護：舊版（< v4）資料庫先複製一份 .pre_v4.bak
-    await _backupBeforeV4Migration(path);
+    // 遷移前保護：舊版資料庫先複製 .pre_v4.bak / .pre_v5.bak
+    await _backupBeforeMigration(path);
 
-    return _factory.openDatabase(
+    // v5 國家遷移的摘要；在 onUpgrade（交易內）產生，交易提交後才回報
+    CountryMigrationSummary? countrySummary;
+    _lastCountryMigration = null;
+
+    final opened = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
         version: _kDatabaseVersion,
@@ -164,23 +213,45 @@ class DatabaseHelper {
             // 只新增旅程相關的表與索引，不碰 markers
             await _createTripTables(db);
           }
+          if (oldVersion < 5) {
+            // 只 UPDATE markers.country 與 trips.country；失敗會讓整個升級回滾
+            countrySummary = await CountryMigrationV5.migrate(db);
+          }
         },
       ),
     );
+
+    // 交易已提交：有資料被改動時才回報（寫入摘要、標記尚未備份）
+    final summary = countrySummary;
+    _lastCountryMigration = summary;
+    final reporter = _onCountryMigration;
+    if (summary != null && summary.hasChanges && reporter != null) {
+      try {
+        await reporter(summary);
+      } catch (e) {
+        // 遷移本身已成功；摘要寫入失敗不應讓資料庫無法開啟
+        debugPrint('寫入國家遷移摘要失敗：$e');
+      }
+    }
+    return opened;
   }
 
-  /// 若資料庫檔案存在且版本 < 4，在遷移前先複製一份備份。
+  /// 若資料庫檔案存在且版本較舊，在遷移前先複製保護備份。
   ///
   /// - 以唯讀方式開啟讀取版本後立即關閉，不觸發任何遷移
+  /// - 版本 < 4 → .pre_v4.bak；版本 < 5 → .pre_v5.bak（兩者可同時產生）
   /// - 主檔與旁邊的 -journal / -wal（若存在）都以相同後綴複製
-  /// - 主檔的 .pre_v4.bak 已存在時整組略過，不覆蓋，
+  /// - 某個後綴的主檔備份已存在時該組略過，不覆蓋，
   ///   以免第一次升級前的原始資料被之後的檔案取代
   /// - 任何錯誤都往上拋：沒備份成功就不進行遷移
-  Future<void> _backupBeforeV4Migration(String path) async {
+  Future<void> _backupBeforeMigration(String path) async {
     if (!await File(path).exists()) return; // 全新安裝，無需備份
 
-    final mainBackup = File('$path$kPreV4BackupSuffix');
-    if (await mainBackup.exists()) return; // 已備份過，不覆蓋
+    final pending = [
+      for (final b in _kPreMigrationBackups)
+        if (!await File('$path${b.suffix}').exists()) b,
+    ];
+    if (pending.isEmpty) return; // 都已備份過，不覆蓋
 
     final readOnlyDb = await _factory.openDatabase(
       path,
@@ -193,12 +264,13 @@ class DatabaseHelper {
       await readOnlyDb.close();
     }
 
-    if (version >= _kDatabaseVersion) return;
-
-    for (final suffix in const ['', '-journal', '-wal']) {
-      final src = File('$path$suffix');
-      if (await src.exists()) {
-        await src.copy('$path$suffix$kPreV4BackupSuffix');
+    for (final b in pending) {
+      if (version >= b.beforeVersion) continue;
+      for (final side in const ['', '-journal', '-wal']) {
+        final src = File('$path$side');
+        if (await src.exists()) {
+          await src.copy('$path$side${b.suffix}');
+        }
       }
     }
   }

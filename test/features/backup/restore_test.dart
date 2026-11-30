@@ -298,7 +298,7 @@ void main() {
     final db = await helper.database;
     expect(await rows(db, 'markers'), equals(backupMarkers));
     // l. 版本 4、三張旅程表存在
-    expect(await db.getVersion(), 4);
+    expect(await db.getVersion(), 5); // 升級路徑一路到目前版本 v5
     expect(await tableNames(db), containsAll(_tripTables));
 
     // 保險副本是還原前的 2 筆資料
@@ -354,7 +354,7 @@ void main() {
 
     final prepared = await restorer.prepare('phone');
     expect(prepared.hasManifest, isTrue);
-    expect(prepared.backupSchemaVersion, 4);
+    expect(prepared.backupSchemaVersion, 5);
     expect(prepared.backupMarkerCount, 4);
     expect(prepared.backupTripCount, 1);
     expect(prepared.currentTripCount, 1);
@@ -362,7 +362,7 @@ void main() {
     await restorer.apply(prepared);
 
     final db = await helper.database;
-    expect(await db.getVersion(), 4);
+    expect(await db.getVersion(), 5); // 升級路徑一路到目前版本 v5
     expect(await tableNames(db), containsAll(_tripTables));
     expect(await rows(db, 'markers'), equals(expectedMarkers));
     expect(await rows(db, 'trips'), equals(expectedTrips));
@@ -591,15 +591,16 @@ void main() {
       final db = await helper.database;
       expect(await rows(db, 'markers'), equals(markersBefore));
       expect(await rows(db, 'trips'), equals(tripsBefore));
-      expect(await db.getVersion(), 4);
+      expect(await db.getVersion(), 5); // 升級路徑一路到目前版本 v5
 
       expect(readPhoto('existing.jpg'), 'existing');
       expect(photoExists('new.jpg'), isFalse, reason: '還原新增的照片要移除');
       for (final suffix in ['-journal', '-wal', '-shm']) {
         expect(File('$dbPath$suffix').existsSync(), isFalse);
       }
-      // 還原過程中因舊版備份產生的 .pre_v4.bak 也要移除
+      // 還原過程中因舊版備份產生的 .pre_v4.bak / .pre_v5.bak 也要移除
       expect(File('$dbPath$kPreV4BackupSuffix').existsSync(), isFalse);
+      expect(File('$dbPath$kPreV5BackupSuffix').existsSync(), isFalse);
       expectTempCleaned();
     });
   }

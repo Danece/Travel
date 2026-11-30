@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/database/database_helper.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
@@ -14,6 +15,7 @@ import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
 import '../providers/home_provider.dart';
+import '../widgets/country_migration_dialog.dart';
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -126,10 +128,22 @@ class _HomePageState extends ConsumerState<HomePage> {
         .addPostFrameCallback((_) => _maybeShowBackupReminder());
   }
 
-  /// 若有尚未備份的新增/修改資料，提醒使用者手動備份
+  /// 若有尚未備份的新增/修改資料，提醒使用者手動備份。
+  /// 在此之前先顯示（若有）v5 國家名稱整合摘要。
   Future<void> _maybeShowBackupReminder() async {
     if (_backupReminderShownThisSession || !mounted) return;
     _backupReminderShownThisSession = true;
+
+    // 等資料庫開啟完成：升級（含 v5 國家遷移）與摘要寫入都在開啟時進行，
+    // 先等它結束才讀得到摘要與最新的備份旗標
+    try {
+      await DatabaseHelper.instance.database;
+    } catch (_) {
+      // 開啟失敗由各頁面自行顯示錯誤；這裡仍繼續檢查提醒
+    }
+    if (!mounted) return;
+    await maybeShowCountryMigrationSummary(context);
+    if (!mounted) return;
 
     final hasChanges =
         await PreferencesService.instance.getHasUnbackedChanges();

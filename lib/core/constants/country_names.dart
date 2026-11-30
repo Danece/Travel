@@ -34,86 +34,122 @@ class CountryInfo {
 }
 
 /// 全部國家（順序即各下拉選單的顯示順序）
+///
+/// 簡體寫法只在與繁體字形不同時才列入別名（例：台湾、韩国），
+/// 只對應這 61 國，不做通用的簡繁轉換。
 const List<CountryInfo> kCountries = [
   // ── 東北亞 ────────────────────────────────────────────────────────────────
-  CountryInfo('Taiwan', '台灣', '🇹🇼',
-      ['Republic of China (Taiwan)', 'Republic of China', '中華民國']),
+  CountryInfo('Taiwan', '台灣', '🇹🇼', [
+    'Republic of China (Taiwan)', 'Republic of China', '中華民國',
+    '台湾', '中华民国', // 簡體
+  ]),
   CountryInfo('Japan', '日本', '🇯🇵'),
   CountryInfo('South Korea', '韓國', '🇰🇷', [
-    '南韓',
-    '大韓民國',
-    'Korea, Republic of',
-    'Republic of Korea',
-    'Korea (South)',
+    '南韓', '大韓民國', 'Korea, Republic of', 'Republic of Korea', 'Korea (South)',
+    '韩国', '南韩', '大韩民国', // 簡體
   ]),
-  CountryInfo(
-      'China', '中國', '🇨🇳', ['中國大陸', "People's Republic of China", 'PRC']),
+  CountryInfo('China', '中國', '🇨🇳', [
+    '中國大陸', "People's Republic of China", 'PRC',
+    '中国', '中国大陆', // 簡體
+  ]),
   CountryInfo('Hong Kong', '香港', '🇭🇰', ['Hong Kong SAR']),
-  CountryInfo('Macau', '澳門', '🇲🇴', ['Macao', 'Macao SAR', 'Macau SAR']),
-  CountryInfo('Mongolia', '蒙古', '🇲🇳', ['蒙古國']),
+  CountryInfo('Macau', '澳門', '🇲🇴', [
+    'Macao', 'Macao SAR', 'Macau SAR',
+    '澳门', // 簡體
+  ]),
+  CountryInfo('Mongolia', '蒙古', '🇲🇳', [
+    '蒙古國',
+    '蒙古国', // 簡體
+  ]),
 
   // ── 東南亞 ────────────────────────────────────────────────────────────────
-  CountryInfo('Thailand', '泰國', '🇹🇭'),
+  CountryInfo('Thailand', '泰國', '🇹🇭', ['泰国' /* 簡體 */]),
   CountryInfo('Vietnam', '越南', '🇻🇳', ['Viet Nam']),
   CountryInfo('Singapore', '新加坡', '🇸🇬'),
-  CountryInfo('Malaysia', '馬來西亞', '🇲🇾'),
-  CountryInfo('Indonesia', '印尼', '🇮🇩', ['印度尼西亞']),
-  CountryInfo('Philippines', '菲律賓', '🇵🇭', ['The Philippines']),
+  CountryInfo('Malaysia', '馬來西亞', '🇲🇾', ['马来西亚' /* 簡體 */]),
+  CountryInfo('Indonesia', '印尼', '🇮🇩', [
+    '印度尼西亞',
+    '印度尼西亚', // 簡體
+  ]),
+  CountryInfo('Philippines', '菲律賓', '🇵🇭', [
+    'The Philippines',
+    '菲律宾', // 簡體
+  ]),
   CountryInfo('Cambodia', '柬埔寨', '🇰🇭'),
-  CountryInfo('Myanmar', '緬甸', '🇲🇲', ['Burma']),
+  CountryInfo('Myanmar', '緬甸', '🇲🇲', [
+    'Burma',
+    '缅甸', // 簡體
+  ]),
 
   // ── 南亞 ──────────────────────────────────────────────────────────────────
   CountryInfo('India', '印度', '🇮🇳'),
-  CountryInfo('Nepal', '尼泊爾', '🇳🇵'),
-  CountryInfo('Sri Lanka', '斯里蘭卡', '🇱🇰'),
-  CountryInfo('Maldives', '馬爾地夫', '🇲🇻', ['馬爾代夫']),
+  CountryInfo('Nepal', '尼泊爾', '🇳🇵', ['尼泊尔' /* 簡體 */]),
+  CountryInfo('Sri Lanka', '斯里蘭卡', '🇱🇰', ['斯里兰卡' /* 簡體 */]),
+  CountryInfo('Maldives', '馬爾地夫', '🇲🇻', [
+    '馬爾代夫',
+    '马尔地夫', '马尔代夫', // 簡體
+  ]),
   CountryInfo('Bhutan', '不丹', '🇧🇹'),
 
   // ── 西歐 ──────────────────────────────────────────────────────────────────
   CountryInfo('United Kingdom', '英國', '🇬🇧', [
-    'UK',
-    'U.K.',
-    'Great Britain',
+    'UK', 'U.K.', 'Great Britain',
     'United Kingdom of Great Britain and Northern Ireland',
+    '英国', // 簡體
   ]),
-  CountryInfo('France', '法國', '🇫🇷'),
-  CountryInfo('Germany', '德國', '🇩🇪'),
-  CountryInfo('Italy', '義大利', '🇮🇹', ['意大利']),
+  CountryInfo('France', '法國', '🇫🇷', ['法国' /* 簡體 */]),
+  CountryInfo('Germany', '德國', '🇩🇪', ['德国' /* 簡體 */]),
+  CountryInfo('Italy', '義大利', '🇮🇹', [
+    '意大利',
+    '义大利', // 簡體（「意大利」簡繁同形）
+  ]),
   CountryInfo('Spain', '西班牙', '🇪🇸'),
   CountryInfo('Portugal', '葡萄牙', '🇵🇹'),
-  CountryInfo('Netherlands', '荷蘭', '🇳🇱', ['The Netherlands', 'Holland']),
-  CountryInfo('Belgium', '比利時', '🇧🇪'),
+  CountryInfo('Netherlands', '荷蘭', '🇳🇱', [
+    'The Netherlands', 'Holland',
+    '荷兰', // 簡體
+  ]),
+  CountryInfo('Belgium', '比利時', '🇧🇪', ['比利时' /* 簡體 */]),
   CountryInfo('Switzerland', '瑞士', '🇨🇭'),
-  CountryInfo('Austria', '奧地利', '🇦🇹'),
-  CountryInfo('Ireland', '愛爾蘭', '🇮🇪'),
+  CountryInfo('Austria', '奧地利', '🇦🇹', ['奥地利' /* 簡體 */]),
+  CountryInfo('Ireland', '愛爾蘭', '🇮🇪', ['爱尔兰' /* 簡體 */]),
 
   // ── 北歐 ──────────────────────────────────────────────────────────────────
   CountryInfo('Sweden', '瑞典', '🇸🇪'),
   CountryInfo('Norway', '挪威', '🇳🇴'),
-  CountryInfo('Denmark', '丹麥', '🇩🇰'),
-  CountryInfo('Finland', '芬蘭', '🇫🇮'),
-  CountryInfo('Iceland', '冰島', '🇮🇸'),
+  CountryInfo('Denmark', '丹麥', '🇩🇰', ['丹麦' /* 簡體 */]),
+  CountryInfo('Finland', '芬蘭', '🇫🇮', ['芬兰' /* 簡體 */]),
+  CountryInfo('Iceland', '冰島', '🇮🇸', ['冰岛' /* 簡體 */]),
 
   // ── 南歐 / 東南歐 ─────────────────────────────────────────────────────────
-  CountryInfo('Greece', '希臘', '🇬🇷'),
-  CountryInfo('Croatia', '克羅埃西亞', '🇭🇷', ['克羅地亞']),
-  CountryInfo('Slovenia', '斯洛維尼亞', '🇸🇮', ['斯洛文尼亞']),
+  CountryInfo('Greece', '希臘', '🇬🇷', ['希腊' /* 簡體 */]),
+  CountryInfo('Croatia', '克羅埃西亞', '🇭🇷', [
+    '克羅地亞',
+    '克罗埃西亚', '克罗地亚', // 簡體
+  ]),
+  CountryInfo('Slovenia', '斯洛維尼亞', '🇸🇮', [
+    '斯洛文尼亞',
+    '斯洛维尼亚', '斯洛文尼亚', // 簡體
+  ]),
 
   // ── 中東歐 ────────────────────────────────────────────────────────────────
-  CountryInfo('Czech Republic', '捷克', '🇨🇿', ['Czechia', '捷克共和國']),
+  CountryInfo('Czech Republic', '捷克', '🇨🇿', [
+    'Czechia', '捷克共和國',
+    '捷克共和国', // 簡體
+  ]),
   CountryInfo('Hungary', '匈牙利', '🇭🇺'),
-  CountryInfo('Poland', '波蘭', '🇵🇱'),
+  CountryInfo('Poland', '波蘭', '🇵🇱', ['波兰' /* 簡體 */]),
   CountryInfo('Slovakia', '斯洛伐克', '🇸🇰'),
-  CountryInfo('Romania', '羅馬尼亞', '🇷🇴'),
-  CountryInfo('Russia', '俄羅斯', '🇷🇺', ['Russian Federation']),
+  CountryInfo('Romania', '羅馬尼亞', '🇷🇴', ['罗马尼亚' /* 簡體 */]),
+  CountryInfo('Russia', '俄羅斯', '🇷🇺', [
+    'Russian Federation',
+    '俄罗斯', // 簡體
+  ]),
 
   // ── 北美洲 ────────────────────────────────────────────────────────────────
   CountryInfo('United States', '美國', '🇺🇸', [
-    'USA',
-    'U.S.A.',
-    'US',
-    'U.S.',
-    'United States of America',
+    'USA', 'U.S.A.', 'US', 'U.S.', 'United States of America',
+    '美国', // 簡體
   ]),
   CountryInfo('Canada', '加拿大', '🇨🇦'),
   CountryInfo('Mexico', '墨西哥', '🇲🇽'),
@@ -121,24 +157,35 @@ const List<CountryInfo> kCountries = [
   // ── 南美洲 ────────────────────────────────────────────────────────────────
   CountryInfo('Brazil', '巴西', '🇧🇷'),
   CountryInfo('Argentina', '阿根廷', '🇦🇷'),
-  CountryInfo('Peru', '秘魯', '🇵🇪'),
+  CountryInfo('Peru', '秘魯', '🇵🇪', ['秘鲁' /* 簡體 */]),
 
   // ── 大洋洲 ────────────────────────────────────────────────────────────────
-  CountryInfo('Australia', '澳洲', '🇦🇺', ['澳大利亞']),
-  CountryInfo('New Zealand', '紐西蘭', '🇳🇿', ['新西蘭']),
+  CountryInfo('Australia', '澳洲', '🇦🇺', [
+    '澳大利亞',
+    '澳大利亚', // 簡體
+  ]),
+  CountryInfo('New Zealand', '紐西蘭', '🇳🇿', [
+    '新西蘭',
+    '纽西兰', '新西兰', // 簡體
+  ]),
 
   // ── 中東 ──────────────────────────────────────────────────────────────────
-  CountryInfo('United Arab Emirates', '阿聯酋', '🇦🇪',
-      ['UAE', 'U.A.E.', '阿聯', '阿拉伯聯合大公國']),
+  CountryInfo('United Arab Emirates', '阿聯酋', '🇦🇪', [
+    'UAE', 'U.A.E.', '阿聯', '阿拉伯聯合大公國',
+    '阿联酋', '阿联', '阿拉伯联合大公国', // 簡體
+  ]),
   CountryInfo('Israel', '以色列', '🇮🇱'),
-  CountryInfo('Jordan', '約旦', '🇯🇴'),
+  CountryInfo('Jordan', '約旦', '🇯🇴', ['约旦' /* 簡體 */]),
   CountryInfo('Turkey', '土耳其', '🇹🇷', ['Türkiye', 'Turkiye']),
 
   // ── 非洲 ──────────────────────────────────────────────────────────────────
   CountryInfo('Egypt', '埃及', '🇪🇬'),
   CountryInfo('Morocco', '摩洛哥', '🇲🇦'),
   CountryInfo('South Africa', '南非', '🇿🇦'),
-  CountryInfo('Kenya', '肯亞', '🇰🇪', ['肯尼亞']),
+  CountryInfo('Kenya', '肯亞', '🇰🇪', [
+    '肯尼亞',
+    '肯亚', '肯尼亚', // 簡體
+  ]),
 ];
 
 /// 英文鍵 → 繁體中文（由 [kCountries] 產生，順序相同）。

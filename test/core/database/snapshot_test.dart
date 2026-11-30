@@ -126,7 +126,7 @@ void main() {
     final snapshot = await helper.createSnapshot(snapshotPath);
 
     expect(snapshot.path, snapshotPath);
-    expect(snapshot.schemaVersion, 4);
+    expect(snapshot.schemaVersion, 5);
     expect(snapshot.counts, seededCounts);
     // 回傳的筆數 = 來源即時筆數 = 快照檔實際筆數
     expect(await countsIn(db), seededCounts);

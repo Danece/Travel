@@ -227,7 +227,7 @@ void main() {
         final helper = newHelper();
         final db = await helper.database;
 
-        expect(await db.getVersion(), 4);
+        expect(await db.getVersion(), 5); // 升級路徑一路到目前版本 v5
 
         // markers 筆數相同，每筆每欄完全相同（含 NULL、浮點數、舊式絕對路徑）
         final afterRows = await allMarkers(db);
@@ -285,7 +285,7 @@ void main() {
     for (var round = 0; round < 3; round++) {
       final helper = newHelper();
       final db = await helper.database;
-      expect(await db.getVersion(), 4);
+      expect(await db.getVersion(), 5); // 升級路徑一路到目前版本 v5
       expect(await allMarkers(db), equals(rows));
       expect(await tableNames(db), containsAll(_tripTables));
       await helper.closeDatabase();
@@ -305,7 +305,8 @@ void main() {
         .map((e) => p.basename(e.path))
         .where((n) => n.endsWith('.bak'))
         .toList();
-    expect(baks, ['travel_mark.db$kPreV4BackupSuffix']);
+    // 升級前那一次會產生 v4 與 v5 的遷移前備份（各一份），沒有其他意外的 .bak
+    expect(baks..sort(), ['travel_mark.db$kPreV4BackupSuffix', 'travel_mark.db$kPreV5BackupSuffix']);
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -316,7 +317,7 @@ void main() {
     final helper = newHelper();
     final db = await helper.database;
 
-    expect(await db.getVersion(), 4);
+    expect(await db.getVersion(), 5); // 升級路徑一路到目前版本 v5
     expect(await tableNames(db), containsAll(['markers', ..._tripTables]));
     expect(
       await indexNames(db),
@@ -325,6 +326,7 @@ void main() {
     await helper.closeDatabase();
 
     expect(File('$dbPath$kPreV4BackupSuffix').existsSync(), isFalse);
+    expect(File('$dbPath$kPreV5BackupSuffix').existsSync(), isFalse);
   });
 
   // ══════════════════════════════════════════════════════════════════════════

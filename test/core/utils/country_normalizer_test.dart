@@ -36,6 +36,51 @@ void main() {
     });
   });
 
+  group('簡體寫法（只對應現有 61 國）', () {
+    const simplified = {
+      '台湾': 'Taiwan', '中华民国': 'Taiwan',
+      '韩国': 'South Korea', '南韩': 'South Korea', '大韩民国': 'South Korea',
+      '中国': 'China', '中国大陆': 'China',
+      '澳门': 'Macau', '蒙古国': 'Mongolia',
+      '美国': 'United States', '英国': 'United Kingdom',
+      '法国': 'France', '德国': 'Germany', '泰国': 'Thailand',
+      '马来西亚': 'Malaysia', '印度尼西亚': 'Indonesia', '菲律宾': 'Philippines',
+      '缅甸': 'Myanmar', '尼泊尔': 'Nepal', '斯里兰卡': 'Sri Lanka',
+      '马尔地夫': 'Maldives', '马尔代夫': 'Maldives',
+      '义大利': 'Italy', '荷兰': 'Netherlands', '比利时': 'Belgium',
+      '奥地利': 'Austria', '爱尔兰': 'Ireland',
+      '丹麦': 'Denmark', '芬兰': 'Finland', '冰岛': 'Iceland', '希腊': 'Greece',
+      '克罗埃西亚': 'Croatia', '克罗地亚': 'Croatia',
+      '斯洛维尼亚': 'Slovenia', '斯洛文尼亚': 'Slovenia',
+      '捷克共和国': 'Czech Republic', '波兰': 'Poland', '罗马尼亚': 'Romania',
+      '俄罗斯': 'Russia', '秘鲁': 'Peru',
+      '澳大利亚': 'Australia', '纽西兰': 'New Zealand', '新西兰': 'New Zealand',
+      '阿联酋': 'United Arab Emirates', '阿联': 'United Arab Emirates',
+      '阿拉伯联合大公国': 'United Arab Emirates',
+      '约旦': 'Jordan', '肯亚': 'Kenya', '肯尼亚': 'Kenya',
+    };
+    simplified.forEach((zh, key) {
+      test('「$zh」→ $key', () => expect(n(zh), key));
+    });
+
+    test('簡繁同形的名稱（日本、香港、越南、新加坡、加拿大、西班牙、瑞士、土耳其）照常對應', () {
+      expect(n('日本'), 'Japan');
+      expect(n('香港'), 'Hong Kong');
+      expect(n('越南'), 'Vietnam');
+      expect(n('新加坡'), 'Singapore');
+      expect(n('加拿大'), 'Canada');
+      expect(n('西班牙'), 'Spain');
+      expect(n('瑞士'), 'Switzerland');
+      expect(n('土耳其'), 'Turkey');
+      expect(n('意大利'), 'Italy');
+    });
+
+    test('不在 61 國內的簡體名稱不對應（不做通用簡繁轉換）', () {
+      expect(n('乌克兰'), '乌克兰');
+      expect(n('朝鲜'), '朝鲜');
+    });
+  });
+
   test('null、空字串、只有空白（含全形空白）→ null', () {
     for (final v in [null, '', ' ', '   ', '\t\n', '　', '　 　']) {
       expect(n(v), isNull, reason: '「$v」');

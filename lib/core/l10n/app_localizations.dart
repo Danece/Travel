@@ -178,6 +178,23 @@ class AppLocalizations {
       ? "You have new or changed data, and it's been $days day${days == 1 ? '' : 's'} since your last backup. We recommend backing up now."
       : '你已有新增或修改的資料，距離上次備份已經 $days 天了。建議立即備份以避免資料遺失。';
   String get backupReminderLater => isEn ? 'Remind Me Later' : '稍後提醒';
+
+  // ── v5 國家名稱整合摘要 ────────────────────────────────────────────────────
+  String countryMigrationTitle(int markers) => isEn
+      ? 'Country names unified: $markers markers'
+      : '已整合國家名稱：共 $markers 筆標記';
+  String countryMigrationLine(String from, String to, int count) => isEn
+      ? '"$from" → $to: $count'
+      : '「$from」→ $to：$count 筆';
+  String countryMigrationTrips(int count) => isEn
+      ? 'Trips: $count updated'
+      : '旅程：$count 筆已整合';
+  String get countryMigrationUnrecognizedHeader => isEn
+      ? 'These country names could not be recognized and were left unchanged:'
+      : '以下國家名稱無法辨識，已保持原樣：';
+  String countryMigrationUnrecognizedLine(String name, int count) =>
+      isEn ? '$name ($count)' : '$name（$count 筆）';
+  String get countryMigrationBlankName => isEn ? '(blank)' : '（空白）';
   String get backupReminderNow => isEn ? 'Backup Now' : '立即備份';
 
   // ── Last backup status（備份頁上次備份狀態）───────────────────────────────────

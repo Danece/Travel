@@ -209,7 +209,7 @@ void main() {
         as Map<String, dynamic>;
     expect(manifest.keys.toSet(),
         {'schemaVersion', 'appVersion', 'createdAt', 'journalMode', 'counts'});
-    expect(manifest['schemaVersion'], 4);
+    expect(manifest['schemaVersion'], 5);
     expect(manifest['appVersion'], '1.5.1+16');
     expect(DateTime.tryParse(manifest['createdAt'] as String), isNotNull);
     final actualMode =
@@ -227,7 +227,7 @@ void main() {
     Future<int> c(String t) async =>
         (await snap.rawQuery('SELECT COUNT(*) AS c FROM $t')).first['c']!
             as int;
-    expect(await snap.getVersion(), 4);
+    expect(await snap.getVersion(), 5);
     expect(
       {
         'markers': await c('markers'),

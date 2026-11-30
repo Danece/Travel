@@ -289,9 +289,12 @@ class BackupRestorer {
     }
     await _hook(RestoreStage.afterSafetyCopy);
 
-    // 還原前就已存在的 .pre_v4.bak 不可在回復時刪掉；
+    // 還原前就已存在的 .pre_v4.bak / .pre_v5.bak 不可在回復時刪掉；
     // 還原過程中（重新開啟舊版備份時）才產生的，回復時要一併移除
-    final preV4BakExisted = File('$dbPath$kPreV4BackupSuffix').existsSync();
+    final newBakSuffixes = [
+      for (final suffix in const [kPreV4BackupSuffix, kPreV5BackupSuffix])
+        if (!File('$dbPath$suffix').existsSync()) suffix,
+    ];
     final addedPhotos = <String>[];
 
     try {
@@ -333,6 +336,8 @@ class BackupRestorer {
         restoredMarkerCount: restoredCount,
         missingPhotoCount: missingPhotos,
         safetyCopyPath: safetyPath,
+        // 舊版備份重新開啟時若觸發 v5 國家遷移並改動資料，還原後的資料已與備份不同
+        upgradeChangedData: _db.lastCountryMigration?.hasChanges ?? false,
       );
     } catch (error) {
       // 8. 失敗回復
@@ -341,7 +346,7 @@ class BackupRestorer {
         newPath: newPath,
         safetyPath: safetyPath,
         addedPhotos: addedPhotos,
-        removePreV4Bak: !preV4BakExisted,
+        removeBakSuffixes: newBakSuffixes,
       );
       throw RestoreFailedException(
         cause: error,
@@ -378,7 +383,7 @@ class BackupRestorer {
     required String newPath,
     required String? safetyPath,
     required List<String> addedPhotos,
-    required bool removePreV4Bak,
+    required List<String> removeBakSuffixes,
   }) async {
     try {
       await _db.closeDatabase();
@@ -390,9 +395,10 @@ class BackupRestorer {
         await _deleteIfExists(photo);
       }
 
-      if (removePreV4Bak) {
-        for (final suffix in const ['', '-journal', '-wal']) {
-          await _deleteIfExists('$dbPath$suffix$kPreV4BackupSuffix');
+      // 還原過程中才產生的遷移前備份（.pre_v4.bak / .pre_v5.bak）
+      for (final bak in removeBakSuffixes) {
+        for (final side in const ['', '-journal', '-wal']) {
+          await _deleteIfExists('$dbPath$side$bak');
         }
       }
 

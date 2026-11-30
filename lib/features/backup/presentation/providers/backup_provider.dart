@@ -130,8 +130,10 @@ class BackupNotifier extends _$BackupNotifier {
       // 通知地標與旅程相關 Provider 重新從新 DB 讀取資料
       ref.invalidate(markerNotifierProvider);
       invalidateAllTripProviders(ref);
-      // 還原後的資料與 Drive 上的備份一致，清除「尚未備份」旗標
-      await PreferencesService.instance.setHasUnbackedChanges(false);
+      // 一般情況還原後的資料與 Drive 上的備份一致 → 清除「尚未備份」旗標；
+      // 若還原的是舊版備份且升級時（v5 國家名稱整合）改動了資料，維持 true
+      await PreferencesService.instance
+          .setHasUnbackedChanges(result.value.hasUnbackedChangesAfterRestore);
       await _refreshList();
       return result.value;
     }

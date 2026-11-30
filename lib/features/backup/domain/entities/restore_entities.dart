@@ -49,10 +49,18 @@ class RestoreResult {
     required this.restoredMarkerCount,
     required this.missingPhotoCount,
     required this.safetyCopyPath,
+    this.upgradeChangedData = false,
   });
 
   /// 還原後資料庫中的標記筆數
   final int restoredMarkerCount;
+
+  /// 還原的是舊版備份，重新開啟時的升級（v5 國家名稱整合）改動了資料。
+  /// 為 true 時還原後的資料已與雲端備份不同，應維持「有尚未備份的資料」。
+  final bool upgradeChangedData;
+
+  /// 還原完成後「有尚未備份的資料」旗標應有的值
+  bool get hasUnbackedChangesAfterRestore => upgradeChangedData;
 
   /// 標記引用的照片中，經 PhotoPathResolver 解析後仍找不到檔案的張數（僅統計）
   final int missingPhotoCount;
