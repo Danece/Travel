@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../models/marker_model.dart';
 import 'marker_local_datasource.dart';
 import 'marker_table.dart';
@@ -53,9 +54,16 @@ class MarkerLocalDatasourceImpl implements MarkerLocalDatasource {
       args.add('%$title%');
     }
     if (countries != null && countries.isNotEmpty) {
-      final placeholders = List.filled(countries.length, '?').join(',');
-      conditions.add('${MarkerTable.colCountry} IN ($placeholders)');
-      args.addAll(countries);
+      // 資料尚未整合前，同一國家可能有多種寫法（Taiwan / 台灣 / 臺灣…）：
+      // 把每個選中的國家展開成所有已知寫法再放進 IN；
+      // TRIM + COLLATE NOCASE 額外涵蓋前後空白與英文大小寫的差異
+      final names = <String>{
+        for (final c in countries) ...CountryNormalizer.aliasesOf(c),
+      }.toList();
+      final placeholders = List.filled(names.length, '?').join(',');
+      conditions.add(
+          'TRIM(${MarkerTable.colCountry}) COLLATE NOCASE IN ($placeholders)');
+      args.addAll(names);
     }
     if (minRating != null) {
       conditions.add('${MarkerTable.colRating} >= ?');
@@ -84,12 +92,21 @@ class MarkerLocalDatasourceImpl implements MarkerLocalDatasource {
     return rows.map(MarkerModel.fromMap).toList();
   }
 
+  /// 寫入資料庫前的共同出口：country 一律正規化為英文鍵
+  /// （查不到對照時保留 trim 後的原字串）。所有標記寫入路徑都經過這裡。
+  static Map<String, dynamic> _toDbMap(MarkerModel model) {
+    final map = model.toMap();
+    final raw = map[MarkerTable.colCountry] as String;
+    map[MarkerTable.colCountry] = CountryNormalizer.normalize(raw) ?? raw;
+    return map;
+  }
+
   @override
   Future<void> insert(MarkerModel model) async {
     final db = await _db;
     await db.insert(
       MarkerTable.tableName,
-      model.toMap(),
+      _toDbMap(model),
       conflictAlgorithm: ConflictAlgorithm.fail,
     );
   }
@@ -99,7 +116,7 @@ class MarkerLocalDatasourceImpl implements MarkerLocalDatasource {
     final db = await _db;
     await db.insert(
       MarkerTable.tableName,
-      model.toMap(),
+      _toDbMap(model),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
@@ -109,7 +126,7 @@ class MarkerLocalDatasourceImpl implements MarkerLocalDatasource {
     final db = await _db;
     await db.update(
       MarkerTable.tableName,
-      model.toMap(),
+      _toDbMap(model),
       where: '${MarkerTable.colId} = ?',
       whereArgs: [model.id],
       conflictAlgorithm: ConflictAlgorithm.replace,

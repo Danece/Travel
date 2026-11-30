@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_capitals.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/marker_detail_page.dart';
@@ -185,8 +186,9 @@ class _MapPageState extends ConsumerState<MapPage> with TickerProviderStateMixin
     final token = ++_refreshToken;
 
     final filtered = _allMarkers.where((m) {
+      // 選中的國家為英文鍵；標記的 country 正規化後比對，不同寫法都算同一國
       if (_filterCountries.isNotEmpty &&
-          !_filterCountries.contains(m.country)) {
+          !CountryNormalizer.matchesAny(m.country, _filterCountries)) {
         return false;
       }
       if (_filterMinRating != null && m.rating < _filterMinRating!) {
@@ -864,11 +866,9 @@ class _FilterSheetState extends State<_FilterSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final allCountries = widget.allMarkers
-        .map((m) => m.country)
-        .toSet()
-        .toList()
-      ..sort();
+    // 選項為正規化後去重的英文鍵（與標記列表的國家篩選同一套邏輯）
+    final allCountries =
+        CountryNormalizer.distinctKeys(widget.allMarkers.map((m) => m.country));
 
     return DraggableScrollableSheet(
       initialChildSize: 0.6,
@@ -949,7 +949,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                     child: Column(
                       children: allCountries.map((c) {
                         return CheckboxListTile(
-                          title: Text(c),
+                          title: Text(
+                              '${countryFlag(c)} ${CountryNormalizer.displayName(c, isEn: l10n.isEn)}'),
                           value: _countries.contains(c),
                           dense: true,
                           controlAffinity: ListTileControlAffinity.leading,

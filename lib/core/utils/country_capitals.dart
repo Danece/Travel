@@ -50,7 +50,7 @@ const Map<String, LatLng> kCountryCapitals = {
   'Peru':          LatLng(-12.0464, -77.0428), // 利馬
   'Australia':     LatLng(-35.2809, 149.1300), // 坎培拉
   'New Zealand':   LatLng(-41.2865, 174.7762), // 威靈頓
-  'UAE':           LatLng(24.4539,   54.3773), // 阿布達比
+  'United Arab Emirates': LatLng(24.4539, 54.3773), // 阿布達比（鍵與 kCountries 一致）
   'Israel':        LatLng(31.7683,   35.2137), // 耶路撒冷
   'Egypt':         LatLng(30.0444,   31.2357), // 開羅
   'Morocco':       LatLng(34.0209,   -6.8416), // 拉巴特

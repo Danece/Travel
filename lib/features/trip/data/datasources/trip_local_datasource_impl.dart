@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../marker/data/datasources/marker_table.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_stop_entity.dart';
@@ -23,10 +24,19 @@ class TripLocalDatasourceImpl implements TripLocalDatasource {
   // 旅程
   // ══════════════════════════════════════════════════════════════════════════
 
+  /// 寫入資料庫前的共同出口：country 正規化為英文鍵（null / 空白存 NULL；
+  /// 查不到對照時保留 trim 後的原字串）
+  static Map<String, Object?> _tripToDbMap(TripModel trip) {
+    final map = trip.toMap();
+    map[TripTable.colCountry] =
+        CountryNormalizer.normalize(map[TripTable.colCountry] as String?);
+    return map;
+  }
+
   @override
   Future<void> insertTrip(TripModel trip) async {
     final db = await _db;
-    await db.insert(TripTable.tableName, trip.toMap(),
+    await db.insert(TripTable.tableName, _tripToDbMap(trip),
         conflictAlgorithm: ConflictAlgorithm.abort);
   }
 
@@ -35,7 +45,7 @@ class TripLocalDatasourceImpl implements TripLocalDatasource {
     final db = await _db;
     return db.update(
       TripTable.tableName,
-      trip.toMap(),
+      _tripToDbMap(trip),
       where: '${TripTable.colId} = ?',
       whereArgs: [trip.entity.id],
     );

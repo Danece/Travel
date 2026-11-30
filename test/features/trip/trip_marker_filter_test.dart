@@ -272,5 +272,53 @@ void main() {
       expect(ids(cats: {MarkerCategory.attraction}), ['m1', 'x'],
           reason: '未知種類經 fromString 正規化為景點');
     });
+
+    test('國家：資料同時含「台灣」「Taiwan」「臺灣」時，選 Taiwan 三種都找得到', () {
+      final list = [
+        testMarker('zh', country: '台灣'),
+        testMarker('en', country: 'Taiwan'),
+        testMarker('variant', country: '臺灣'),
+        testMarker('jp', country: 'Japan'),
+      ];
+      expect(
+        filterPickableMarkers(list, query: '', country: 'Taiwan')
+            .map((m) => m.id),
+        ['zh', 'en', 'variant'],
+      );
+    });
+  });
+
+  testWidgets('國家選項：不同寫法只出現一次，以國旗＋中文顯示，選取後兩批都在', (tester) async {
+    markers
+      ..add(testMarker('tw-zh', title: '九份', country: '台灣', category: 'nature'))
+      ..add(testMarker('tw-en', title: '太魯閣', country: 'Taiwan', category: 'nature'));
+    addTearDown(() => markers.removeWhere((m) => m.id.startsWith('tw-')));
+    await openSheet(tester);
+
+    await tester.tap(find.text('全部國家'));
+    await tester.pumpAndSettle();
+
+    // 選項值（DropdownButton 會在按鈕與選單中各建一份選項，所以看「值的集合」）
+    final optionValues = tester
+        .widgetList<DropdownMenuItem<String?>>(
+            find.byType(DropdownMenuItem<String?>))
+        .map((i) => i.value)
+        .toSet();
+    expect(optionValues, {null, 'Japan', 'South Korea', 'Taiwan'},
+        reason: '「台灣」「Taiwan」合併成一個選項（英文鍵 Taiwan）');
+    expect(find.text('Taiwan'), findsNothing, reason: '中文介面顯示中文名稱');
+    await tester.tap(find.text('🇹🇼 台灣').last);
+    await tester.pumpAndSettle();
+    expect(visibleTitles(), {'九份', '太魯閣'});
+  });
+
+  group('filterPickableMarkers（國家正規化）', () {
+    test('國家條件以正規化後的英文鍵比對', () {
+      final list = [testMarker('a', country: '南韓'), testMarker('b', country: 'South Korea')];
+      expect(
+        filterPickableMarkers(list, query: '', country: 'South Korea').map((m) => m.id),
+        ['a', 'b'],
+      );
+    });
   });
 }

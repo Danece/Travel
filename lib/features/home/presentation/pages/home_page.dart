@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../trip/presentation/trip_l10n.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_category.dart';
@@ -168,12 +169,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _showCountryBreakdown(
       BuildContext context, List<MarkerEntity> markers, AppLocalizations l10n) {
-    final counts = <String, int>{};
-    for (final m in markers) {
-      counts[m.country] = (counts[m.country] ?? 0) + 1;
-    }
-    final sorted = counts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    // 正規化後再分組：「台灣」「Taiwan」等寫法合併為同一國家
+    final sorted =
+        CountryNormalizer.countByCountry(markers.map((m) => m.country));
 
     _showDetailSheet(
       context: context,
@@ -189,7 +187,8 @@ class _HomePageState extends ConsumerState<HomePage> {
           return ListTile(
             dense: true,
             leading: Text(countryFlag(e.key), style: const TextStyle(fontSize: 24)),
-            title: Text(e.key),
+            title: Text(
+                CountryNormalizer.displayName(e.key, isEn: l10n.isEn)),
             subtitle: LinearProgressIndicator(
               value: pct,
               minHeight: 4,
@@ -205,7 +204,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _showCountriesList(
       BuildContext context, List<MarkerEntity> markers, AppLocalizations l10n) {
-    final countries = markers.map((m) => m.country).toSet().toList()..sort();
+    // 正規化後去重，與「造訪國家數」的計算一致
+    final countries =
+        CountryNormalizer.distinctKeys(markers.map((m) => m.country));
 
     _showDetailSheet(
       context: context,
@@ -216,7 +217,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         children: countries.map((c) {
           return Chip(
             avatar: Text(countryFlag(c), style: const TextStyle(fontSize: 16)),
-            label: Text(c),
+            label: Text(CountryNormalizer.displayName(c, isEn: l10n.isEn)),
           );
         }).toList(),
       ),

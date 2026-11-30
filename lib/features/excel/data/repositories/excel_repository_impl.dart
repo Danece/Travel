@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/domain/repositories/marker_repository.dart';
@@ -61,6 +63,10 @@ class ExcelRepositoryImpl implements ExcelRepository {
     return savePath;
   }
 
+  /// 僅供測試使用：取得匯出的 CSV 內容（不含 BOM）
+  @visibleForTesting
+  String buildCsvForTesting(List<MarkerEntity> markers) => _buildCsv(markers);
+
   /// 產生 CSV 內容字串（不含 BOM）
   String _buildCsv(List<MarkerEntity> markers) {
     final buf = StringBuffer();
@@ -74,7 +80,8 @@ class ExcelRepositoryImpl implements ExcelRepository {
       buf.writeln(_csvRow([
         marker.id,
         marker.title,
-        marker.country,
+        // 國家寫中文名稱（與匯入範本一致，例如「日本」）；不在對照表中的保留原字串
+        CountryNormalizer.displayName(marker.country, isEn: false),
         dateStr,
         marker.latitude.toString(),
         marker.longitude.toString(),
@@ -267,7 +274,9 @@ class ExcelRepositoryImpl implements ExcelRepository {
     final title = col(_colTitle);
     if (title == null) throw LocalFailure('第 $displayRow 列：標題不得為空（${rowSummary()}）');
 
-    final country = col(_colCountry);
+    // 國家正規化為英文鍵：「日本」「Japan」「臺灣」等寫法都能正確匯入；
+    // 查不到對照時保留原字串（datasource 寫入時也會再正規化一次，結果相同）
+    final country = CountryNormalizer.normalize(col(_colCountry));
     if (country == null) throw LocalFailure('第 $displayRow 列：國家不得為空（${rowSummary()}）');
 
     final lat = dbl(_colLat);

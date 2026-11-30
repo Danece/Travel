@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/constants/country_names.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../marker/domain/entities/marker_category.dart';
@@ -54,7 +54,8 @@ List<MarkerEntity> filterPickableMarkers(
   return [
     for (final m in markers)
       if ((q.isEmpty || m.title.toLowerCase().contains(q)) &&
-          (country == null || m.country == country) &&
+          (country == null ||
+              CountryNormalizer.normalize(m.country) == country) &&
           (categories.isEmpty ||
               categories.contains(MarkerCategory.fromString(m.category))))
         m,
@@ -178,7 +179,9 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
           ),
         ),
         data: (all) {
-          final countries = {for (final m in all) m.country}.toList()..sort();
+          // 國家選項：正規化後去重的英文鍵（不同寫法只出現一次）
+          final countries =
+              CountryNormalizer.distinctKeys(all.map((m) => m.country));
           // 純本機篩選：不呼叫 MarkerNotifier.search 或任何標記寫入方法
           final visible = filterPickableMarkers(all,
               query: _query, country: _country, categories: _categories);
@@ -236,7 +239,7 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
                             DropdownMenuItem<String?>(
                               value: c,
                               child: Text(
-                                '${countryFlag(c)} ${l10n.isEn ? c : (countryNameMap[c] ?? c)}',
+                                '${countryFlag(c)} ${CountryNormalizer.displayName(c, isEn: l10n.isEn)}',
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -325,7 +328,7 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
                                   added
                                       ? l10n.pickMarkersAlreadyAdded
                                       : '${countryFlag(m.country)} '
-                                          '${l10n.isEn ? m.country : (countryNameMap[m.country] ?? m.country)}',
+                                          '${CountryNormalizer.displayName(m.country, isEn: l10n.isEn)}',
                                 ),
                               );
                             },
