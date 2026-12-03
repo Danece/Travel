@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' show max, min;
-import 'dart:ui' as ui;
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +15,8 @@ import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/marker_detail_page.dart';
 import '../providers/map_provider.dart';
+import '../widgets/map_marker_icons.dart';
+import '../widgets/marker_tap_ring.dart';
 
 // ── 地圖總覽頁 ────────────────────────────────────────────────────────────────
 //
@@ -35,7 +36,7 @@ class MapPage extends ConsumerStatefulWidget {
   ConsumerState<MapPage> createState() => _MapPageState();
 }
 
-class _MapPageState extends ConsumerState<MapPage> with TickerProviderStateMixin {
+class _MapPageState extends ConsumerState<MapPage> {
   static final _capitalCountries = kCountryCapitals.keys.toList();
 
   // ── 地圖控制器 ─────────────────────────────────────────────────────────────
@@ -51,17 +52,21 @@ class _MapPageState extends ConsumerState<MapPage> with TickerProviderStateMixin
   // ── 資料快取 ───────────────────────────────────────────────────────────────
   List<MarkerEntity> _allMarkers = [];
 
-  // 以 entity.id 為 key 快取已繪製的 icon（含標題標籤）
-  final Map<String, BitmapDescriptor> _bitmapCache = {};
+  // 已繪製的標記圖示（一般 / 選取中兩種樣式）
+  final _icons = MapMarkerIconCache();
 
   // 防止多次 _refreshMarkers 並發時舊的結果覆蓋新的
   int _refreshToken = 0;
 
-  // ── 跳動動畫 ───────────────────────────────────────────────────────────────
-  late AnimationController _bounceController;
-  late Animation<double> _bounceAnim;
-  MarkerEntity? _bouncingEntity;
-  final Map<String, double> _markerAnchorY = {};
+  // 防止連續快速點擊時，較早那次點擊的準備工作晚到而覆蓋較新的選取
+  int _selectToken = 0;
+
+  // ── 點擊光環 ───────────────────────────────────────────────────────────────
+  // 狀態機決定每次點擊要送給原生端的「一次」變更；光環只在覆蓋層播放，
+  // 動畫期間不 setState、不改標記集合。
+  final _tapMachine = MarkerTapMachine();
+  final _ringRequest = ValueNotifier<MarkerRingRequest?>(null);
+  int _ringToken = 0;
 
   // ── 選取標記（底部資訊卡）──────────────────────────────────────────────────
   MarkerEntity? _selectedMarker;
@@ -85,13 +90,6 @@ class _MapPageState extends ConsumerState<MapPage> with TickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    _bounceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
-    _bounceAnim = Tween<double>(begin: 1.5, end: 1.0).animate(
-      CurvedAnimation(parent: _bounceController, curve: Curves.bounceOut),
-    )..addListener(_onBounceFrame);
     _clusterManager = ClusterManager(
       clusterManagerId: _clusterManagerId,
       onClusterTap: _onClusterTap,
@@ -99,17 +97,10 @@ class _MapPageState extends ConsumerState<MapPage> with TickerProviderStateMixin
     _checkLocation();
   }
 
-  void _onBounceFrame() {
-    if (!mounted || _bouncingEntity == null) return;
-    final newAnchor = _bounceAnim.value;
-    // 跳過變化量極小的幀，避免不必要的 setState
-    if ((newAnchor - (_markerAnchorY[_bouncingEntity!.id] ?? 1.0)).abs() < 0.003) return;
-    _updateAnchor(_bouncingEntity!, newAnchor);
-  }
-
   @override
   void dispose() {
-    _bounceController.dispose();
+    // 覆蓋層的 AnimationController 由它自己的 dispose 取消；這裡清掉通知來源
+    _ringRequest.dispose();
     _mapController?.dispose();
     super.dispose();
   }
@@ -214,207 +205,131 @@ class _MapPageState extends ConsumerState<MapPage> with TickerProviderStateMixin
     }
   }
 
-  /// 建立單一 Marker（含自訂標籤圖示），並關聯至原生 ClusterManager
+  /// 建立單一 Marker（含自訂標籤圖示），並關聯至原生 ClusterManager。
+  /// 一般 / 選取樣式由 [_tapMachine] 決定；anchor 固定。
   Future<Marker> _buildSingleMarker(MarkerEntity entity) async {
-    final icon = await _getMarkerIcon(entity);
-    final anchorY = _markerAnchorY[entity.id] ?? 1.0;
+    final icon = await _icons.iconFor(entity,
+        selected: _tapMachine.isSelected(entity.id));
     return Marker(
       markerId: MarkerId(entity.id),
       position: LatLng(entity.latitude, entity.longitude),
       icon: icon,
-      anchor: Offset(0.5, anchorY),
+      anchor: kMapMarkerAnchor,
       clusterManagerId: _clusterManagerId,
+      // 自行處理點擊：避免原生預設「把鏡頭移到標記中心」，
+      // 鏡頭移動會讓光環的位置失準而立刻被中斷
+      consumeTapEvents: true,
       onTap: () => _onMarkerTap(entity),
     );
   }
 
-  // ── Marker Icon 取得（含快取）──────────────────────────────────────────────
+  // ── 選取標記與點擊光環 ────────────────────────────────────────────────────
+  //
+  // 點擊：原生更新一次（被點的換成選取圖示、上一個還原）＋ 覆蓋層播放光環
+  // 光環播完自行消失，不需要再更新原生標記。
+  // 動畫期間 MapPage 不 setState，標記集合不變。
 
-  /// 取得個別地標的 icon（含懸浮標題標籤），以 entity.id 為快取 key
-  Future<BitmapDescriptor> _getMarkerIcon(MarkerEntity entity) async {
-    final cacheKey = '${entity.id}_${entity.rating}';
-    if (_bitmapCache.containsKey(cacheKey)) return _bitmapCache[cacheKey]!;
-
-    // 標記數量多時跳過照片解碼（避免大量 I/O），但仍繪製文字標籤
-    final skipPhoto = _allMarkers.length > 150;
-
-    try {
-      final icon = await _buildLabeledMarkerIcon(entity, skipPhoto: skipPhoto);
-      _bitmapCache[cacheKey] = icon;
-      return icon;
-    } catch (_) {
-      return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue);
+  /// 依 id 找到目前資料中的標記
+  MarkerEntity? _entityById(String id) {
+    for (final m in _allMarkers) {
+      if (m.id == id) return m;
     }
+    return null;
   }
 
-  // ── Bitmap 建構（dart:ui）────────────────────────────────────────────────
-
-  /// 建立地標 icon：白底深色文字標籤 + Teal 淚滴形 Pin
-  /// （底部尖端 = anchor(0.5, 1.0) = 地理座標位置）
-  Future<BitmapDescriptor> _buildLabeledMarkerIcon(
-    MarkerEntity entity, {
-    bool skipPhoto = false,
-  }) async {
-    const double scale   = 2.0;
-    const double lFont   = 11.5 * scale;
-    const double lPadH   = 10.0 * scale;
-    const double lPadV   = 5.0  * scale;
-    const double lRadius = 50.0 * scale; // 全圓角 pill
-    const double pinR    = 15.0 * scale;
-    const double tailH   = 12.0 * scale; // 短尾巴
-    const double connH   = 4.0  * scale;
-    const double connHW  = 7.0  * scale;
-
-    final bool lowRating = entity.rating > 0 && entity.rating < 3;
-    const Color teal = Color(0xFF00695C);
-    const Color red  = Color(0xFFD32F2F);
-    final Color pinColor = lowRating ? red : teal;
-
-    // ── Measure text ───────────────────────────────────────────────────────
-    final title = entity.title.length > 12
-        ? '${entity.title.substring(0, 12)}…'
-        : entity.title;
-
-    // 用 foreground Paint 而非 color，確保 dart:ui 正確渲染文字顏色
-    final textPaint = Paint()..color = const Color(0xFF1A1A1A);
-    final pb = ui.ParagraphBuilder(
-      ui.ParagraphStyle(textAlign: TextAlign.left, maxLines: 1),
-    )
-      ..pushStyle(ui.TextStyle(
-        foreground: textPaint,
-        fontSize: lFont,
-        fontWeight: ui.FontWeight.w600,
-      ))
-      ..addText(title);
-    final para = pb.build()
-      ..layout(const ui.ParagraphConstraints(width: 400));
-
-    final textW = para.maxIntrinsicWidth;
-    final textH = para.height;
-    final lW    = max(textW + lPadH * 2, pinR * 2 + connHW * 2);
-    final lH    = textH + lPadV * 2;
-
-    // ── Canvas layout ──────────────────────────────────────────────────────
-    final canvasW = lW;
-    final canvasH = lH + connH + pinR * 2 + tailH;
-    final cx = canvasW / 2;
-
-    final rec = ui.PictureRecorder();
-    final c   = ui.Canvas(rec);
-
-    // ── Label shadow ───────────────────────────────────────────────────────
-    c.drawRRect(
-      RRect.fromLTRBR(0, 2, lW, lH + 2, Radius.circular(lRadius)),
-      Paint()
-        ..color = const Color(0x40000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-
-    // ── Label: white fill + teal border ───────────────────────────────────
-    c.drawRRect(
-      RRect.fromLTRBR(0, 0, lW, lH, Radius.circular(lRadius)),
-      Paint()..color = Colors.white,
-    );
-    c.drawRRect(
-      RRect.fromLTRBR(0, 0, lW, lH, Radius.circular(lRadius)),
-      Paint()
-        ..color = pinColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5,
-    );
-
-    // ── Label text ─────────────────────────────────────────────────────────
-    c.drawParagraph(para, Offset((lW - textW) / 2, lPadV));
-
-    // ── Connector triangle ─────────────────────────────────────────────────
-    c.drawPath(
-      Path()
-        ..moveTo(cx - connHW, lH)
-        ..lineTo(cx + connHW, lH)
-        ..lineTo(cx, lH + connH)
-        ..close(),
-      Paint()..color = pinColor,
-    );
-
-    // ── Pin 圓球 ───────────────────────────────────────────────────────────
-    final pinCy = lH + connH + pinR;
-    c.drawCircle(Offset(cx, pinCy), pinR, Paint()..color = pinColor);
-
-    // ── Pin 尾巴：從圓下半部延伸出的水滴尖端（quadratic bezier）──────────
-    // 起點在圓下方兩側，以二次貝茲曲線向內收束至底部尖端，再 close 回起點。
-    final tipY = canvasH;
-    c.drawPath(
-      Path()
-        ..moveTo(cx - pinR * 0.62, pinCy + pinR * 0.72)
-        ..quadraticBezierTo(cx - pinR * 0.12, tipY - tailH * 0.3, cx, tipY)
-        ..quadraticBezierTo(cx + pinR * 0.12, tipY - tailH * 0.3, cx + pinR * 0.62, pinCy + pinR * 0.72)
-        ..close(),
-      Paint()..color = pinColor,
-    );
-
-    // ── Center mark: white dot (normal) or X (low rating) ─────────────────
-    if (lowRating) {
-      final xPaint = Paint()
-        ..color = Colors.white
-        ..strokeWidth = pinR * 0.38
-        ..strokeCap = StrokeCap.round;
-      final s = pinR * 0.52;
-      c.drawLine(Offset(cx - s, pinCy - s), Offset(cx + s, pinCy + s), xPaint);
-      c.drawLine(Offset(cx + s, pinCy - s), Offset(cx - s, pinCy + s), xPaint);
-    } else {
-      c.drawCircle(Offset(cx, pinCy), pinR * 0.45, Paint()..color = Colors.white);
-    }
-
-    // ── Output ────────────────────────────────────────────────────────────
-    final img  = await rec.endRecording().toImage(canvasW.ceil(), canvasH.ceil());
-    final data = await img.toByteData(format: ui.ImageByteFormat.png);
-
-    return BitmapDescriptor.bytes(
-      data!.buffer.asUint8List(),
-      imagePixelRatio: scale,
-    );
+  /// 同步取得已快取的圖示（呼叫前已確保快取）
+  BitmapDescriptor _cachedIcon(String id, {required bool selected}) {
+    final entity = _entityById(id);
+    return (entity == null
+            ? null
+            : _icons.cached(entity, selected: selected)) ??
+        BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue);
   }
 
-  // ── 跳動動畫 ──────────────────────────────────────────────────────────────
-
-  void _updateAnchor(MarkerEntity entity, double anchorY) {
-    if (!mounted) return;
-    final existing = _markerMap[entity.id];
-    if (existing == null) return;
-    setState(() {
-      _markerAnchorY[entity.id] = anchorY;
-      _markerMap[entity.id] = existing.copyWith(anchorParam: Offset(0.5, anchorY));
-    });
-  }
-
-  // ── 標記互動事件 ──────────────────────────────────────────────────────────
-
-  void _onMarkerTap(MarkerEntity entity) {
-    final prevId = _bouncingEntity?.id;
-    _bouncingEntity = entity;
-    _bounceController..stop()..reset()..forward();
-
-    // 單次 setState：還原舊標記 + 新標記跳起 + 資訊卡更新
-    setState(() {
-      if (prevId != null && prevId != entity.id) {
-        final prev = _markerMap[prevId];
-        if (prev != null) {
-          _markerMap[prevId] = prev.copyWith(anchorParam: const Offset(0.5, 1.0));
+  /// 套用狀態機的結果：最多一次 setState（＝一次原生更新），
+  /// 並在同一個 frame 內更新覆蓋層
+  void _applyTapResult(
+    MarkerTapResult result, {
+    MarkerRingRequest? ring,
+    bool updateCard = false,
+    MarkerEntity? card,
+  }) {
+    if (result.needsNativeUpdate || updateCard) {
+      setState(() {
+        _markerMap = applyMarkerSelection(_markerMap, result.patch,
+            iconOf: _cachedIcon);
+        if (updateCard) {
+          _selectedMarker = card;
+          if (card != null) _lastSelectedMarker = card;
         }
-        _markerAnchorY.remove(prevId);
-      }
-      final cur = _markerMap[entity.id];
-      if (cur != null) {
-        _markerMap[entity.id] = cur.copyWith(anchorParam: const Offset(0.5, 1.5));
-      }
-      _markerAnchorY[entity.id] = 1.5;
-      _selectedMarker = entity;
-      _lastSelectedMarker = entity;
-    });
+      });
+    }
+    if (ring != null) {
+      _ringRequest.value = ring;
+    } else if (result.stopRing) {
+      _ringRequest.value = null;
+    }
+  }
+
+  /// 取得標記尖端在畫面上的邏輯座標；失敗或座標為 (0, 0) 時回傳 null（略過光環）
+  Future<Offset?> _anchorPointFor(MarkerEntity entity) async {
+    final controller = _mapController;
+    if (controller == null || !mounted) return null;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    try {
+      final coordinate = await controller
+          .getScreenCoordinate(LatLng(entity.latitude, entity.longitude));
+      final point = screenCoordinateToLogical(
+        coordinate,
+        devicePixelRatio: ratio,
+        isPhysicalPixels: Platform.isAndroid, // Android 回傳實體像素
+      );
+      return point;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _onMarkerTap(MarkerEntity entity) async {
+    if (_tapMachine.selectedId == entity.id) return; // 已選取：資訊卡已顯示，不重播
+    final token = ++_selectToken;
+
+    // 換圖前先把會用到的圖示都準備好（之後同步套用，只送一次原生更新）：
+    //   - 選取圖示第一次需要繪製
+    //   - 上一個選取的標記會還原為一般圖示（建立標記時已快取）
+    await _icons.entryFor(entity, selected: true);
+    final previousId = _tapMachine.selectedId;
+    final previous = previousId == null ? null : _entityById(previousId);
+    if (previous != null) await _icons.entryFor(previous, selected: false);
+
+    final anchor = await _anchorPointFor(entity);
+    if (!mounted || token != _selectToken) return; // 期間又點了別的標記
+
+    final result = _tapMachine.tap(entity.id, canAnimate: anchor != null);
+    _applyTapResult(
+      result,
+      updateCard: true,
+      card: entity,
+      ring: result.startRing && anchor != null
+          ? MarkerRingRequest(
+              token: ++_ringToken,
+              geometry: ringGeometryForAnchor(anchor),
+              // 光環與選取中的標記同色（橙色）
+              color: markerPinColor(entity, selected: true),
+            )
+          : null,
+    );
+  }
+
+  /// 使用者開始拖曳或縮放地圖：光環位置會失準，立即移除（不需更新原生標記）
+  void _onCameraMoveStarted() {
+    if (_ringRequest.value != null) _ringRequest.value = null;
   }
 
   void _dismissMarkerCard() {
-    setState(() => _selectedMarker = null);
+    if (_tapMachine.selectedId == null && _selectedMarker == null) return;
+    ++_selectToken; // 取消尚在準備中的點擊
+    _applyTapResult(_tapMachine.clear(), updateCard: true, card: null);
   }
 
   // ── 前往首都 ──────────────────────────────────────────────────────────────
@@ -578,6 +493,14 @@ class _MapPageState extends ConsumerState<MapPage> with TickerProviderStateMixin
             markers: _markerMap.values.toSet(),
             onMapCreated: _onMapCreated,
             onTap: (_) => _dismissMarkerCard(),
+            // 拖曳 / 縮放開始：立即結束跳動（含叢集點擊後的縮放展開）
+            onCameraMoveStarted: _onCameraMoveStarted,
+          ),
+
+          // 標記跳動覆蓋層：與 GoogleMap 同一個座標系（同一個 Stack、左上角對齊）；
+          // 只有它自己隨動畫重建，MapPage 不重建
+          MarkerTapRingOverlay(
+            request: _ringRequest,
           ),
 
           // 初次載入（尚無任何標記）→ 置中 Loading 覆蓋層
