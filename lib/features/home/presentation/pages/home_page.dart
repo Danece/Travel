@@ -16,6 +16,7 @@ import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
 import '../providers/home_provider.dart';
 import '../widgets/country_migration_dialog.dart';
+import '../widgets/home_stats_overview.dart';
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -440,98 +441,25 @@ class _HomePageState extends ConsumerState<HomePage> {
                 const SizedBox(height: 28),
 
                 // ── 統計概覽 ──────────────────────────────────────────────
+                // 主卡：足跡總數與國家佔比；小卡：平均評分、熱門種類。
+                // 點擊各區塊開啟對應的分佈明細（沒有資料時不可點）。
                 _SectionTitle(l10n.homeStats),
                 const SizedBox(height: 12),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 1.35,
-                  children: [
-                    _StatCard(
-                      icon: Icons.place_rounded,
-                      value: '${summary.totalMarkers}',
-                      unit: l10n.isEn ? '' : '筆',
-                      label: l10n.homeTotalMarkers,
-                      gradientColors: const [
-                        Color(0xFFFF6B35),
-                        Color(0xFFFF9500),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () => _showCountryBreakdown(
-                              context, allMarkers, l10n),
-                    ),
-                    _StatCard(
-                      icon: Icons.public_rounded,
-                      value: '${summary.totalCountries}',
-                      unit: l10n.isEn ? '' : '個',
-                      label: l10n.homeTotalCountries,
-                      gradientColors: const [
-                        Color(0xFF8B5CF6),
-                        Color(0xFFEC4899),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () =>
-                              _showCountriesList(context, allMarkers, l10n),
-                    ),
-                    _StatCard(
-                      icon: Icons.star_rounded,
-                      value: summary.averageRating > 0
-                          ? summary.averageRating.toStringAsFixed(1)
-                          : '--',
-                      unit: '',
-                      label: l10n.homeAvgRating,
-                      prefix: summary.averageRating > 0 ? '★ ' : '',
-                      gradientColors: const [
-                        Color(0xFF06B6D4),
-                        Color(0xFF2563EB),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () =>
-                              _showRatingBreakdown(context, allMarkers, l10n),
-                    ),
-                    _StatCard(
-                      icon: Icons.category_rounded,
-                      value: () {
-                        if (allMarkers.isEmpty) return '--';
-                        final counts = <MarkerCategory, int>{};
-                        for (final m in allMarkers) {
-                          final cat = MarkerCategory.fromString(m.category);
-                          counts[cat] = (counts[cat] ?? 0) + 1;
-                        }
-                        final top = counts.entries
-                            .reduce((a, b) => a.value >= b.value ? a : b)
-                            .key;
-                        return top.emoji;
-                      }(),
-                      unit: () {
-                        if (allMarkers.isEmpty) return '';
-                        final counts = <MarkerCategory, int>{};
-                        for (final m in allMarkers) {
-                          final cat = MarkerCategory.fromString(m.category);
-                          counts[cat] = (counts[cat] ?? 0) + 1;
-                        }
-                        return counts.entries
-                            .reduce((a, b) => a.value >= b.value ? a : b)
-                            .key
-                            .localizedLabel(l10n.isEn);
-                      }(),
-                      label: l10n.homeTopCategory,
-                      gradientColors: const [
-                        Color(0xFF10B981),
-                        Color(0xFF059669),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () => _showCategoryBreakdown(
-                              context, allMarkers, l10n),
-                    ),
-                  ],
+                HomeStatsOverview(
+                  data: HomeStatsData.from(allMarkers, summary: summary),
+                  onFootprintsTap: allMarkers.isEmpty
+                      ? null
+                      : () => _showCountryBreakdown(context, allMarkers, l10n),
+                  onCountriesTap: allMarkers.isEmpty
+                      ? null
+                      : () => _showCountriesList(context, allMarkers, l10n),
+                  onRatingTap: allMarkers.isEmpty
+                      ? null
+                      : () => _showRatingBreakdown(context, allMarkers, l10n),
+                  onCategoryTap: allMarkers.isEmpty
+                      ? null
+                      : () =>
+                          _showCategoryBreakdown(context, allMarkers, l10n),
                 ),
 
                 const SizedBox(height: 28),
@@ -643,147 +571,6 @@ class _SectionTitle extends StatelessWidget {
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.value,
-    required this.unit,
-    required this.label,
-    required this.gradientColors,
-    this.prefix = '',
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String value;
-  final String unit;
-  final String label;
-  final String prefix;
-  final List<Color> gradientColors;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shadowColor = gradientColors.last.withValues(alpha: 0.45);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: gradientColors,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: shadowColor,
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -22,
-                top: -22,
-                child: Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 16,
-                bottom: -30,
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(icon, color: Colors.white, size: 22),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        RichText(
-                          text: TextSpan(
-                            style: const TextStyle(color: Colors.white),
-                            children: [
-                              TextSpan(
-                                text: '$prefix$value',
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  height: 1.1,
-                                ),
-                              ),
-                              if (unit.isNotEmpty)
-                                TextSpan(
-                                  text: ' $unit',
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                label,
-                                style: TextStyle(
-                                  color:
-                                      Colors.white.withValues(alpha: 0.85),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            if (onTap != null)
-                              Icon(Icons.arrow_forward_ios_rounded,
-                                  color:
-                                      Colors.white.withValues(alpha: 0.6),
-                                  size: 11),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

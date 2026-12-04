@@ -53,6 +53,16 @@ class AppLocalizations {
   String get ratingDistrib => isEn ? 'Rating Distribution' : '評分分佈';
   String get categoryDistrib => isEn ? 'Category Distribution' : '標記種類分佈';
   String recordCount(int n) => isEn ? '$n records' : '$n 筆';
+  // 統計概覽（新版）
+  String get statsUnitRecords => isEn ? 'footprints' : '筆足跡';
+  String statsAcrossCountries(int n) =>
+      isEn ? 'across $n ${n == 1 ? 'country' : 'countries'}' : '遍及 $n 個國家';
+  String get statsOthers => isEn ? 'Others' : '其他';
+  String statsShare(int pct) => isEn ? '$pct% of all' : '佔全部 $pct%';
+  String statsRatedCount(int n) => isEn ? '$n rated' : '$n 筆評分';
+  String get statsEmptyHint => isEn
+      ? 'Add your first footprint to see your travel stats'
+      : '新增第一筆足跡，這裡就會出現你的旅行統計';
 
   // ── Marker list page ──────────────────────────────────────────────────────
   String get markerPageTitle => isEn ? 'Travel Markers' : '旅遊地標';
