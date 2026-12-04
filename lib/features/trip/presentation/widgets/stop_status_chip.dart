@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_stop_entity.dart';
 import '../trip_l10n.dart';
+import '../utils/trip_format.dart';
 
 // ── 地點狀態標籤與切換選單 ────────────────────────────────────────────────────
 
@@ -73,14 +73,13 @@ class StopStatusChip extends StatelessWidget {
   }
 }
 
-/// 已到達地點的補充說明：「MM/dd HH:mm・自動 / 手動」，標記已刪除時另加小字
+/// 已到達地點的補充說明：「3/15 14:05・自動 / 手動」（只有日期時為「3/15」），
+/// 標記已刪除時另加小字
 class StopArrivalInfo extends StatelessWidget {
   const StopArrivalInfo({super.key, required this.stop, required this.l10n});
 
   final TripStopEntity stop;
   final AppLocalizations l10n;
-
-  static final _format = DateFormat('MM/dd HH:mm');
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +91,7 @@ class StopArrivalInfo extends StatelessWidget {
       ArrivalSource.manual || null => l10n.arrivalSourceManual,
     };
     final parts = [
-      if (stop.arrivedAt != null) _format.format(stop.arrivedAt!),
+      if (stop.arrivedAt != null) formatArrivalTime(stop.arrivedAt!),
       source,
     ];
     return Text.rich(

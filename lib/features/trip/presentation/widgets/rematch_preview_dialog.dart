@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../domain/services/arrival_matcher.dart';
 import '../trip_l10n.dart';
+import '../utils/trip_format.dart';
 
 /// 「重新比對標記」預覽：列出「地點 ← 標記（日期、距離）」，預設全部勾選。
 ///
@@ -34,8 +34,6 @@ class _RematchPreviewDialogState extends State<_RematchPreviewDialog> {
     for (final m in widget.matches) m.stop.id,
   };
 
-  static final _dateFormat = DateFormat('yyyy/MM/dd');
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -59,7 +57,8 @@ class _RematchPreviewDialogState extends State<_RematchPreviewDialog> {
                     : _checked.remove(m.stop.id)),
                 title: Text('${m.stop.name} ← ${m.marker.title}'),
                 subtitle: Text(
-                  '${_dateFormat.format(m.marker.createdAt)}・'
+                  // 標記時間：只有日期時「3/15」，有時間時「3/15 14:05」
+                  '${formatArrivalTime(m.marker.createdAt)}・'
                   '${l10n.rematchDistance(m.distanceMeters.round())}',
                 ),
                 controlAffinity: ListTileControlAffinity.leading,

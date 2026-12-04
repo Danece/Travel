@@ -14,6 +14,7 @@ import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_stop_entity.dart';
 import '../../domain/repositories/trip_repository.dart';
 import '../../domain/services/arrival_matcher.dart';
+import '../../domain/services/arrival_time.dart';
 
 part 'trip_provider.g.dart';
 
@@ -223,15 +224,17 @@ class TripNotifier extends _$TripNotifier {
     return saved;
   }
 
-  /// 「重新比對標記」確認後逐筆寫入（自動到達，到達時間為標記時間）。
+  /// 「重新比對標記」確認後逐筆寫入（自動到達）。
+  /// 到達時間依 [arrivalTimeFor]：標記日期是今天 → [now]；否則 → 標記日期的 00:00。
   /// 預覽之後資料已被改動（例如地點已不是 pending）的項目略過；回傳實際寫入的數量。
-  Future<int> applyArrivalMatches(List<ArrivalMatch> matches) async {
+  Future<int> applyArrivalMatches(List<ArrivalMatch> matches,
+      {required DateTime now}) async {
     var applied = 0;
     final tripIds = <String>{};
     for (final m in matches) {
       try {
-        await _repo.markStopArrived(
-            m.stop.id, m.marker.id, m.marker.createdAt, ArrivalSource.auto);
+        await _repo.markStopArrived(m.stop.id, m.marker.id,
+            arrivalTimeFor(m.marker.createdAt, now), ArrivalSource.auto);
         applied++;
         tripIds.add(m.stop.tripId);
       } on StateError {

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_stop_entity.dart';
+import '../../domain/services/arrival_time.dart';
 import '../trip_l10n.dart';
 
 // ── 旅程畫面用的日期 / 金額 / 天數工具（純函式）──────────────────────────────
@@ -28,6 +29,15 @@ String formatTripRange(DateTime start, DateTime end, AppLocalizations l10n) {
 /// 分頁標籤用的短日期（MM/dd）；未設定時顯示「日期未設定」
 String formatTripShortDate(DateTime? d, AppLocalizations l10n) =>
     d == null || isUnsetDate(d) ? l10n.tripDateUnset : _shortDateFormat.format(d);
+
+final _arrivalDateFormat = DateFormat('M/d');
+final _arrivalDateTimeFormat = DateFormat('M/d HH:mm');
+
+/// 到達時間（地點列、重新比對預覽、總結頁共用）：
+/// 只有日期（[isDateOnly]）→「3/15」；有時間 →「3/15 14:05」
+String formatArrivalTime(DateTime d) => isDateOnly(d)
+    ? _arrivalDateFormat.format(d)
+    : _arrivalDateTimeFormat.format(d);
 
 /// 金額：千分位、最多兩位小數，後接幣別，例如「12,345.5 JPY」
 String formatTripMoney(double amount, String currency) =>

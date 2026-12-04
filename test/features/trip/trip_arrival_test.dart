@@ -27,6 +27,7 @@ import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_stop_entity.dart';
 import 'package:travel_mark/features/trip/domain/repositories/trip_repository.dart';
 import 'package:travel_mark/features/trip/domain/services/arrival_matcher.dart';
+import 'package:travel_mark/features/trip/domain/services/arrival_time.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_arrival_coordinator.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_arrival_settings_provider.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
@@ -61,6 +62,8 @@ void main() {
           markerReads++;
           return markerRepo.getAllMarkers();
         }),
+        // 「今天」固定為 now（12/02 18:30）
+        arrivalClockProvider.overrideWithValue(() => now),
       ]);
 
   setUp(() async {
@@ -155,11 +158,36 @@ void main() {
       expect(s1['status'], 'arrived');
       expect(s1['marker_id'], 'm1');
       expect(s1['arrival_source'], 'auto');
-      expect(DateTime.parse(s1['arrived_at']! as String), m.createdAt,
-          reason: '到達時間 = 標記時間');
+      expect(DateTime.parse(s1['arrived_at']! as String), now,
+          reason: '標記日期是今天 → 判定當下的完整時間');
       expect(await stopRow('s0'), s0Before, reason: '其他地點不動');
       expect(await rows('markers'), markersBefore, reason: 'markers 逐筆不變');
       expect(await backupFlag(), isTrue);
+    });
+
+    test('過去補記（標記日期不是今天）→ arrived_at 為該日期 00:00（只有日期）',
+        () async {
+      final m = marker('m1', DateTime(2026, 12, 1, 9, 15)); // 今天是 12/02
+      await markerRepo.insertMarker(m);
+      await coordinator().onMarkerCreated(m);
+
+      final stored = (await stopRow('s0'))['arrived_at']! as String;
+      final arrivedAt = DateTime.parse(stored);
+      expect(arrivedAt, DateTime(2026, 12, 1));
+      expect(isDateOnly(arrivedAt), isTrue);
+      final entity =
+          (await repo.getStopsByTrip('t')).firstWhere((s) => s.id == 's0');
+      expect(isDateOnly(entity.arrivedAt!), isTrue, reason: '讀回後仍判定為只有日期');
+    });
+
+    test('今天建立：arrived_at 有時間資訊（非只有日期）', () async {
+      final m = marker('m1', DateTime(2026, 12, 2, 7, 0), dLat: 0.0005);
+      await markerRepo.insertMarker(m);
+      await coordinator().onMarkerCreated(m);
+      final entity =
+          (await repo.getStopsByTrip('t')).firstWhere((s) => s.id == 's1');
+      expect(entity.arrivedAt, now);
+      expect(isDateOnly(entity.arrivedAt!), isFalse);
     });
 
     test('同一個標記再判定一次不會綁定第二個地點', () async {
@@ -473,7 +501,14 @@ void main() {
     expect(s1['status'], 'arrived');
     expect(s1['marker_id'], 'b');
     expect(s1['arrival_source'], 'auto');
+    expect(DateTime.parse(s1['arrived_at']! as String), now,
+        reason: '標記 b 是今天（12/02）→ 判定當下時間');
     expect(await rows('markers'), markersBefore);
+
+    // 套用過去的那一筆 → 只有日期
+    expect(await coordinator().applyRematch([preview[0]]), 1);
+    expect(DateTime.parse((await stopRow('s0'))['arrived_at']! as String),
+        DateTime(2026, 12, 1));
   });
 
   test('重新比對：旅程為 done 時沒有任何配對', () async {

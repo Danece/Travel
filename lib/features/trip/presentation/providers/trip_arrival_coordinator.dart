@@ -7,6 +7,7 @@ import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/repositories/trip_repository.dart';
 import '../../domain/services/arrival_matcher.dart';
+import '../../domain/services/arrival_time.dart';
 import 'trip_arrival_settings_provider.dart';
 import 'trip_provider.dart';
 
@@ -25,6 +26,10 @@ final arrivalMarkerReaderProvider =
     Provider<Future<List<MarkerEntity>> Function()>(
   (ref) => () => ref.read(markerRepositoryProvider).getAllMarkers(),
 );
+
+/// 判定當下的時間；測試時可覆寫
+final arrivalClockProvider =
+    Provider<DateTime Function()>((ref) => DateTime.now);
 
 final tripArrivalCoordinatorProvider =
     Provider<TripArrivalCoordinator>(TripArrivalCoordinator.new);
@@ -52,7 +57,8 @@ class TripArrivalCoordinator {
   /// 新增標記後呼叫：設定開啟且找到配對時，把地點標記為已到達。
   ///
   /// 回傳配對結果（含距離）供畫面顯示提示；沒有配對、設定關閉或發生錯誤時回傳 null。
-  /// 到達時間使用標記的時間。
+  /// 到達時間依 [arrivalTimeFor]：標記日期是今天 → 判定當下完整時間；
+  /// 否則 → 標記日期的 00:00（只有日期）。
   Future<ArrivalMatch?> onMarkerCreated(MarkerEntity marker) async {
     try {
       final settings = await _ref.read(tripArrivalSettingsProvider.future);
@@ -71,7 +77,11 @@ class TripArrivalCoordinator {
       if (match == null) return null;
 
       await _notifier.markStopArrived(
-          match.stop.id, marker.id, marker.createdAt, ArrivalSource.auto);
+        match.stop.id,
+        marker.id,
+        arrivalTimeFor(marker.createdAt, _ref.read(arrivalClockProvider)()),
+        ArrivalSource.auto,
+      );
       return match;
     } catch (e, st) {
       debugPrint('自動判定到達失敗（不影響標記儲存）：$e\n$st');
@@ -155,6 +165,6 @@ class TripArrivalCoordinator {
   }
 
   /// 重新比對確認後寫入（只寫使用者勾選的項目）；回傳實際寫入數量
-  Future<int> applyRematch(List<ArrivalMatch> selected) =>
-      _notifier.applyArrivalMatches(selected);
+  Future<int> applyRematch(List<ArrivalMatch> selected) => _notifier
+      .applyArrivalMatches(selected, now: _ref.read(arrivalClockProvider)());
 }

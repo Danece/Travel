@@ -141,7 +141,9 @@ void main() {
       expect(find.text('將以下地點設為已到達？'), findsOneWidget);
       expect(find.text('地點 a ← 早餐'), findsOneWidget);
       expect(find.text('地點 b ← 咖啡'), findsOneWidget);
-      expect(find.text('2026/12/01・0 公尺'), findsNWidgets(2));
+      // 標記有時間 →「12/1 09:00」
+      expect(find.text('12/1 09:00・0 公尺'), findsOneWidget);
+      expect(find.text('12/1 10:00・0 公尺'), findsOneWidget);
       expect(find.textContaining('範圍外'), findsNothing);
       expect(repo.statusWrites, isEmpty, reason: '預覽不寫入');
 
@@ -226,9 +228,28 @@ void main() {
       await pumpDetail(tester);
 
       expect(find.text('已到達'), findsNWidgets(2), reason: '維持已到達');
-      expect(find.text('12/01 09:05・自動・標記已刪除', findRichText: true),
+      expect(find.text('12/1 09:05・自動・標記已刪除', findRichText: true),
           findsOneWidget);
-      expect(find.text('12/01 14:30・手動', findRichText: true), findsOneWidget);
+      expect(find.text('12/1 14:30・手動', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('只有日期（過去補記）的到達時間只顯示日期', (tester) async {
+      repo.stops['a'] = repo.stops['a']!.copyWith(
+        status: StopStatus.arrived,
+        arrivedAt: DateTime(2026, 12, 1), // 時分秒全為 0
+        arrivalSource: ArrivalSource.auto,
+        markerId: 'x',
+      );
+      await pumpDetail(tester);
+      expect(find.text('12/1・自動', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('重新比對預覽：只有日期的標記顯示「12/1」', (tester) async {
+      markers = [_marker('d', DateTime(2026, 12, 1), title: '補記')];
+      await pumpDetail(tester);
+      await openRematch(tester);
+      expect(find.text('地點 a ← 補記'), findsOneWidget);
+      expect(find.text('12/1・0 公尺'), findsOneWidget);
     });
 
     testWidgets('自動到達且標記仍存在 → 不顯示「標記已刪除」', (tester) async {
@@ -239,7 +260,7 @@ void main() {
         markerId: 'x',
       );
       await pumpDetail(tester);
-      expect(find.text('12/01 09:05・自動', findRichText: true), findsOneWidget);
+      expect(find.text('12/1 09:05・自動', findRichText: true), findsOneWidget);
       expect(find.textContaining('標記已刪除', findRichText: true), findsNothing);
     });
   });
