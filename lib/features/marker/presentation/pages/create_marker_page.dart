@@ -291,6 +291,8 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
     // 儲存後頁面會關閉：事先取得，讓到達提示與「撤銷」在上一頁仍可使用
     final messenger = ScaffoldMessenger.of(context);
     final arrivalCoordinator = ref.read(tripArrivalCoordinatorProvider);
+    // 儲存前的標記 id（唯讀）；儲存後以集合差找出剛寫入的那一筆
+    final idsBeforeSave = await arrivalCoordinator.snapshotMarkerIds();
 
     try {
       await ref.read(markerNotifierProvider.notifier).add(
@@ -313,12 +315,7 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
 
       // 標記已儲存成功：自動判定是否到達旅程地點。
       // coordinator 內部吞掉所有例外，失敗只會回傳 null，不影響儲存結果。
-      final arrival = await arrivalCoordinator.onMarkerSaved(
-        title: _titleController.text.trim(),
-        latitude: double.parse(_latController.text),
-        longitude: double.parse(_lngController.text),
-        createdAt: _selectedDate,
-      );
+      final arrival = await arrivalCoordinator.onMarkerSaved(idsBeforeSave);
       if (arrival != null) {
         showArrivalSnackBar(messenger, l10n, arrival, arrivalCoordinator);
       }

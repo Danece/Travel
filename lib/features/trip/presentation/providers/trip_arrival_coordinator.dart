@@ -79,32 +79,41 @@ class TripArrivalCoordinator {
     }
   }
 
-  /// 新增標記頁儲存成功後呼叫。
+  /// 新增標記頁「儲存前」呼叫：唯讀取得目前全部標記 id。
   ///
   /// MarkerNotifier.add 不回傳標記（id 在 add 內部產生），
-  /// 因此在這裡唯讀查詢剛寫入的那筆：標題、座標、時間（毫秒）都相同，
-  /// 且尚未綁定任何地點者；找到後交給 [onMarkerCreated]。
-  Future<ArrivalMatch?> onMarkerSaved({
-    required String title,
-    required double latitude,
-    required double longitude,
-    required DateTime createdAt,
-  }) async {
+  /// 所以以「儲存前後的 id 集合差」辨識剛寫入的那一筆。
+  /// 設定關閉或讀取失敗時回傳 null（之後 [onMarkerSaved] 直接略過），不拋例外。
+  Future<Set<String>?> snapshotMarkerIds() async {
     try {
       final settings = await _ref.read(tripArrivalSettingsProvider.future);
       if (!settings.enabled) return null; // 關閉時連標記都不讀
+      final markers = await _ref.read(arrivalMarkerReaderProvider)();
+      return {for (final m in markers) m.id};
+    } catch (e, st) {
+      debugPrint('讀取標記 id 失敗，本次略過自動判定：$e\n$st');
+      return null;
+    }
+  }
+
+  /// 新增標記頁「儲存成功後」呼叫，[idsBeforeSave] 為 [snapshotMarkerIds] 的結果。
+  ///
+  /// 再唯讀查詢一次，取「新出現的 id」：恰好一筆才交給 [onMarkerCreated]；
+  /// 0 筆或多於 1 筆（例如同時有其他來源寫入）時不猜測，記錄 log 後略過。
+  Future<ArrivalMatch?> onMarkerSaved(Set<String>? idsBeforeSave) async {
+    if (idsBeforeSave == null) return null;
+    try {
+      final settings = await _ref.read(tripArrivalSettingsProvider.future);
+      if (!settings.enabled) return null;
 
       final markers = await _ref.read(arrivalMarkerReaderProvider)();
-      final bound = await _repo.getBoundMarkerIds();
-      final saved = markers.where((m) =>
-          m.title == title &&
-          m.latitude == latitude &&
-          m.longitude == longitude &&
-          m.createdAt.millisecondsSinceEpoch ==
-              createdAt.millisecondsSinceEpoch &&
-          !bound.contains(m.id));
-      if (saved.isEmpty) return null;
-      return onMarkerCreated(saved.first);
+      final added =
+          markers.where((m) => !idsBeforeSave.contains(m.id)).toList();
+      if (added.length != 1) {
+        debugPrint('儲存後新增的標記有 ${added.length} 筆（預期 1 筆），略過自動判定');
+        return null;
+      }
+      return onMarkerCreated(added.single);
     } catch (e, st) {
       debugPrint('自動判定到達失敗（不影響標記儲存）：$e\n$st');
       return null;

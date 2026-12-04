@@ -26,7 +26,9 @@ import 'package:travel_mark/features/trip/domain/entities/trip_entity.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_stop_entity.dart';
 import 'package:travel_mark/features/trip/domain/repositories/trip_repository.dart';
+import 'package:travel_mark/features/trip/domain/services/arrival_matcher.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_arrival_coordinator.dart';
+import 'package:travel_mark/features/trip/presentation/providers/trip_arrival_settings_provider.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 
 const _lat = 24.75;
@@ -181,24 +183,6 @@ void main() {
       }
     });
 
-    test('onMarkerSaved：以標題、座標、時間找出剛儲存的標記再判定', () async {
-      final at = DateTime(2026, 12, 1, 9, 30, 12, 345, 678); // 含微秒
-      await container.read(markerNotifierProvider.notifier).add(
-            title: '午餐',
-            country: 'Taiwan',
-            latitude: _lat,
-            longitude: _lng,
-            rating: 4,
-            createdAt: at,
-          );
-      final match = await coordinator().onMarkerSaved(
-          title: '午餐', latitude: _lat, longitude: _lng, createdAt: at);
-      expect(match?.stop.id, 's0');
-      final saved = (await markerRepo.getAllMarkers()).single;
-      expect(match!.marker.id, saved.id);
-      expect((await stopRow('s0'))['marker_id'], saved.id);
-    });
-
     test('只允許從 pending 標記到達；其他狀態拋 StateError 且不寫入', () async {
       await repo.setStopStatus('s0', StopStatus.skipped);
       final before = await stopRow('s0');
@@ -206,6 +190,93 @@ void main() {
           repo.markStopArrived('s0', 'm1', now, ArrivalSource.auto),
           throwsStateError);
       expect(await stopRow('s0'), before);
+    });
+  });
+
+  // ── 以 id 集合差辨識剛儲存的標記 ────────────────────────────────────────
+
+  group('onMarkerSaved：以儲存前後的 id 集合差辨識', () {
+    final at = DateTime(2026, 12, 1, 9, 30);
+
+    /// 與新增標記頁相同的流程：儲存前取 id → MarkerNotifier.add → onMarkerSaved
+    Future<(Set<String>?, ArrivalMatch?)> saveLikePage() async {
+      final before = await coordinator().snapshotMarkerIds();
+      await container.read(markerNotifierProvider.notifier).add(
+          title: '午餐',
+          country: 'Taiwan',
+          latitude: _lat,
+          longitude: _lng,
+          rating: 4,
+          createdAt: at);
+      return (before, await coordinator().onMarkerSaved(before));
+    }
+
+    Future<String> newestIdNotIn(Set<String> ids) async =>
+        (await markerRepo.getAllMarkers())
+            .singleWhere((m) => !ids.contains(m.id))
+            .id;
+
+    test('新增恰好一筆 → 以該 id 判定', () async {
+      final (before, match) = await saveLikePage();
+      final id = await newestIdNotIn(before!);
+      expect(match?.stop.id, 's0');
+      expect(match!.marker.id, id);
+      expect((await stopRow('s0'))['marker_id'], id);
+    });
+
+    test('同標題、同座標、同日期連續建立兩筆：第二筆判定綁定第二筆的 id', () async {
+      // 第一筆建立時自動判定關閉 → 未綁定任何地點（舊做法會在此挑錯）
+      await container
+          .read(tripArrivalSettingsProvider.notifier)
+          .setEnabled(false);
+      await container.read(markerNotifierProvider.notifier).add(
+          title: '午餐', country: 'Taiwan', latitude: _lat, longitude: _lng,
+          rating: 4, createdAt: at);
+      final firstId = (await markerRepo.getAllMarkers()).single.id;
+      await container
+          .read(tripArrivalSettingsProvider.notifier)
+          .setEnabled(true);
+
+      final (before, match) = await saveLikePage();
+      final secondId = await newestIdNotIn(before!);
+      expect(secondId, isNot(firstId));
+      expect(match!.marker.id, secondId);
+      expect((await stopRow('s0'))['marker_id'], secondId);
+    });
+
+    test('連續建立兩筆且第一筆已綁定：第二筆綁定第二筆 id 到另一個地點', () async {
+      final (_, first) = await saveLikePage();
+      final (before2, second) = await saveLikePage();
+      final secondId = await newestIdNotIn(before2!);
+      expect(first!.stop.id, 's0');
+      expect(second!.marker.id, secondId);
+      expect(second.stop.id, 's1');
+      expect((await stopRow('s1'))['marker_id'], secondId);
+    });
+
+    test('新增 0 筆 → 不判定、不拋例外', () async {
+      final before = await coordinator().snapshotMarkerIds();
+      expect(await coordinator().onMarkerSaved(before), isNull);
+      for (final s in await rows('trip_stops')) {
+        expect(s['status'], 'pending');
+      }
+    });
+
+    test('新增多筆（同時有其他來源寫入）→ 不判定、不拋例外', () async {
+      final before = await coordinator().snapshotMarkerIds();
+      await markerRepo.insertMarker(marker('x', at));
+      await markerRepo.insertMarker(marker('y', at));
+      expect(await coordinator().onMarkerSaved(before), isNull);
+      for (final s in await rows('trip_stops')) {
+        expect(s['status'], 'pending');
+        expect(s['marker_id'], isNull);
+      }
+    });
+
+    test('儲存前的 id 讀取失敗（null）→ 不判定', () async {
+      await markerRepo.insertMarker(marker('x', at));
+      expect(await coordinator().onMarkerSaved(null), isNull);
+      expect((await stopRow('s0'))['status'], 'pending');
     });
   });
 
@@ -268,13 +339,13 @@ void main() {
     container = makeContainer(tripRepo: _ExplodingTripRepository());
     final at = DateTime(2026, 12, 1, 9);
 
-    // 與新增標記頁相同的順序：先儲存標記，再呼叫 coordinator
+    // 與新增標記頁相同的順序：取 id → 儲存標記 → 呼叫 coordinator
+    final c = container.read(tripArrivalCoordinatorProvider);
+    final before = await c.snapshotMarkerIds();
     await container.read(markerNotifierProvider.notifier).add(
         title: '午餐', country: 'Taiwan', latitude: _lat, longitude: _lng,
         rating: 4, createdAt: at);
-    final match = await container
-        .read(tripArrivalCoordinatorProvider)
-        .onMarkerSaved(title: '午餐', latitude: _lat, longitude: _lng, createdAt: at);
+    final match = await c.onMarkerSaved(before);
 
     expect(match, isNull, reason: '例外被吞掉，回傳 null');
     final saved = await markerRepo.getAllMarkers();
@@ -294,13 +365,10 @@ void main() {
     final before = await rows('trip_stops');
 
     expect(await coordinator().onMarkerCreated(m), isNull);
-    expect(
-        await coordinator().onMarkerSaved(
-            title: m.title,
-            latitude: m.latitude,
-            longitude: m.longitude,
-            createdAt: m.createdAt),
-        isNull);
+    final ids = await coordinator().snapshotMarkerIds();
+    expect(ids, isNull, reason: '關閉時不讀取標記');
+    expect(await coordinator().onMarkerSaved(ids), isNull);
+    expect(await coordinator().onMarkerSaved({'whatever'}), isNull);
     expect(await rows('trip_stops'), before);
     expect(markerReads, 0);
   });

@@ -21,6 +21,7 @@ import 'package:travel_mark/features/marker/presentation/providers/marker_provid
 import 'package:travel_mark/features/settings/presentation/pages/settings_page.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
 import 'package:travel_mark/features/trip/domain/repositories/trip_repository.dart';
+import 'package:travel_mark/features/trip/domain/services/arrival_matcher.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_detail_page.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_arrival_coordinator.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
@@ -32,6 +33,26 @@ class _ExplodingTripRepository implements TripRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       Future<Never>.error(StateError('資料庫壞了'));
+}
+
+/// 記錄呼叫次數的 coordinator
+class _SpyCoordinator extends TripArrivalCoordinator {
+  _SpyCoordinator(super.ref);
+
+  int snapshots = 0;
+  int savedCalls = 0;
+
+  @override
+  Future<Set<String>?> snapshotMarkerIds() {
+    snapshots++;
+    return super.snapshotMarkerIds();
+  }
+
+  @override
+  Future<ArrivalMatch?> onMarkerSaved(Set<String>? idsBeforeSave) {
+    savedCalls++;
+    return super.onMarkerSaved(idsBeforeSave);
+  }
 }
 
 MarkerEntity _marker(String id, DateTime at, {String? title}) => MarkerEntity(
@@ -253,9 +274,10 @@ void main() {
 
     tearDown(() => DatabaseHelper.instance.closeDatabase());
 
-    Future<void> pumpCreate(WidgetTester tester, TripRepository tripRepo) async {
+    Future<void> pumpCreate(WidgetTester tester, TripRepository tripRepo,
+        {List<Override> extra = const []}) async {
       await tester.pumpWidget(ProviderScope(
-        overrides: [tripRepositoryProvider.overrideWithValue(tripRepo)],
+        overrides: [tripRepositoryProvider.overrideWithValue(tripRepo), ...extra],
         child: MaterialApp(
           locale: const Locale('zh', 'TW'),
           localizationsDelegates: const [
@@ -323,6 +345,27 @@ void main() {
       expect(repo.stops['today']!.status, StopStatus.pending);
       expect(repo.stops['today']!.markerId, isNull);
       expect(find.text('已撤銷到達判定'), findsOneWidget);
+    });
+
+    testWidgets('儲存失敗時不判定（不呼叫 onMarkerSaved）', (tester) async {
+      late _SpyCoordinator spy;
+      await pumpCreate(tester, repo, extra: [
+        // FakeMarkerNotifier.add 一律拋出 → 模擬儲存失敗
+        markerNotifierProvider.overrideWith(() => FakeMarkerNotifier(const [])),
+        tripArrivalCoordinatorProvider
+            .overrideWith((ref) => spy = _SpyCoordinator(ref)),
+      ]);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('儲存').first);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+
+      expect(spy.snapshots, 1, reason: '儲存前會先取 id');
+      expect(spy.savedCalls, 0, reason: '儲存失敗不判定');
+      expect(repo.statusWrites, isEmpty);
+      expect(find.byType(CreateMarkerPage), findsOneWidget, reason: '留在本頁');
+      expect(find.textContaining('撤銷'), findsNothing);
     });
 
     testWidgets('設定關閉時不判定，顯示「地標已儲存」', (tester) async {
