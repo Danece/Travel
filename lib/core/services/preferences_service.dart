@@ -13,6 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 //   backup_last_backup_at        → String（ISO8601，上次成功備份時間；null 表示從未備份）
 //   backup_has_unbacked_changes  → bool（是否有新增/修改但尚未備份的資料）
 //   db_country_migration_v5_summary → String（v5 國家名稱遷移摘要 JSON；首頁顯示後清除）
+//   trip_auto_arrival_enabled    → bool（新增標記時自動判定到達；預設 true）
+//   trip_arrival_threshold_meters → int（判定距離 50/100/150/300/500；預設 150）
 
 class PreferencesService {
   PreferencesService._();
@@ -29,6 +31,8 @@ class PreferencesService {
   static const _keyLastBackupAt = 'backup_last_backup_at';
   static const _keyHasUnbackedChanges = 'backup_has_unbacked_changes';
   static const _keyCountryMigrationSummary = 'db_country_migration_v5_summary';
+  static const _keyAutoArrivalEnabled = 'trip_auto_arrival_enabled';
+  static const _keyArrivalThreshold = 'trip_arrival_threshold_meters';
 
   // ── 取得快取的 SharedPreferences 實例 ─────────────────────────────────────
 
@@ -154,5 +158,42 @@ class PreferencesService {
   Future<void> clearCountryMigrationSummary() async {
     final prefs = await _prefs;
     await prefs.remove(_keyCountryMigrationSummary);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 旅程：自動判定到達
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 判定距離可選值（公尺）
+  static const arrivalThresholdOptions = [50, 100, 150, 300, 500];
+
+  /// 判定距離預設值（公尺）
+  static const defaultArrivalThreshold = 150;
+
+  /// 新增標記時是否自動判定到達；預設開啟
+  Future<bool> getAutoArrivalEnabled() async {
+    final prefs = await _prefs;
+    return prefs.getBool(_keyAutoArrivalEnabled) ?? true;
+  }
+
+  Future<void> setAutoArrivalEnabled(bool value) async {
+    final prefs = await _prefs;
+    await prefs.setBool(_keyAutoArrivalEnabled, value);
+  }
+
+  /// 判定距離（公尺）；未設定或不在可選值內時回傳預設 150
+  Future<int> getArrivalThresholdMeters() async {
+    final prefs = await _prefs;
+    final v = prefs.getInt(_keyArrivalThreshold);
+    return arrivalThresholdOptions.contains(v) ? v! : defaultArrivalThreshold;
+  }
+
+  /// 儲存判定距離；不在可選值內時拋出 ArgumentError
+  Future<void> setArrivalThresholdMeters(int meters) async {
+    if (!arrivalThresholdOptions.contains(meters)) {
+      throw ArgumentError.value(meters, 'meters', '判定距離只能是 $arrivalThresholdOptions');
+    }
+    final prefs = await _prefs;
+    await prefs.setInt(_keyArrivalThreshold, meters);
   }
 }

@@ -268,6 +268,115 @@ class TripLocalDatasourceImpl implements TripLocalDatasource {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  // 到達狀態（只寫 trip_stops，不碰 markers 表）
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 讀取單一地點（不 JOIN，markerId 為資料庫中的原始值）
+  static Future<TripStopModel?> _readStop(
+      DatabaseExecutor ex, String stopId) async {
+    final rows = await ex.query(TripStopTable.tableName,
+        where: '${TripStopTable.colId} = ?', whereArgs: [stopId], limit: 1);
+    return rows.isEmpty ? null : TripStopModel.fromMap(rows.first);
+  }
+
+  @override
+  Future<TripStopModel> markStopArrived(
+      String stopId, String markerId, DateTime arrivedAt, String source) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final stored = await _readStop(txn, stopId);
+      if (stored == null) throw StateError('找不到地點 $stopId');
+      if (stored.entity.status != StopStatus.pending) {
+        throw StateError(
+            '地點 $stopId 目前為 ${stored.entity.status.name}，只能從 pending 變更為已到達');
+      }
+      // 一個標記最多綁定一個地點
+      final bound = await txn.query(TripStopTable.tableName,
+          columns: [TripStopTable.colId],
+          where: '${TripStopTable.colMarkerId} = ?',
+          whereArgs: [markerId],
+          limit: 1);
+      if (bound.isNotEmpty) {
+        throw StateError('標記 $markerId 已綁定到地點 ${bound.first[TripStopTable.colId]}');
+      }
+      await txn.update(
+        TripStopTable.tableName,
+        {
+          TripStopTable.colStatus: StopStatus.arrived.name,
+          TripStopTable.colMarkerId: markerId,
+          TripStopTable.colArrivedAt: arrivedAt.toIso8601String(),
+          TripStopTable.colArrivalSource: source,
+        },
+        where: '${TripStopTable.colId} = ?',
+        whereArgs: [stopId],
+      );
+      return (await _readStop(txn, stopId))!;
+    });
+  }
+
+  @override
+  Future<TripStopModel?> revertStopArrival(
+      String stopId, String expectedMarkerId) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final stored = await _readStop(txn, stopId);
+      // 只撤銷「仍是那次自動判定」的結果；
+      // 使用者之後手動改過（略過、待前往、手動已到達）或綁定別的標記時不動任何資料
+      if (stored == null ||
+          stored.entity.markerId != expectedMarkerId ||
+          stored.entity.status != StopStatus.arrived ||
+          stored.entity.arrivalSource != ArrivalSource.auto) {
+        return null;
+      }
+      await txn.update(
+        TripStopTable.tableName,
+        {
+          TripStopTable.colStatus: StopStatus.pending.name,
+          TripStopTable.colMarkerId: null,
+          TripStopTable.colArrivedAt: null,
+          TripStopTable.colArrivalSource: null,
+        },
+        where: '${TripStopTable.colId} = ?',
+        whereArgs: [stopId],
+      );
+      return (await _readStop(txn, stopId))!;
+    });
+  }
+
+  @override
+  Future<TripStopModel> writeStopStatus(
+    String stopId, {
+    required String status,
+    required DateTime? arrivedAt,
+    required String? arrivalSource,
+    required bool clearMarkerId,
+  }) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final values = <String, Object?>{
+        TripStopTable.colStatus: status,
+        TripStopTable.colArrivedAt: arrivedAt?.toIso8601String(),
+        TripStopTable.colArrivalSource: arrivalSource,
+        if (clearMarkerId) TripStopTable.colMarkerId: null,
+      };
+      final count = await txn.update(TripStopTable.tableName, values,
+          where: '${TripStopTable.colId} = ?', whereArgs: [stopId]);
+      if (count == 0) throw StateError('找不到地點 $stopId');
+      return (await _readStop(txn, stopId))!;
+    });
+  }
+
+  @override
+  Future<Set<String>> getBoundMarkerIds() async {
+    final db = await _db;
+    final rows = await db.query(TripStopTable.tableName,
+        distinct: true,
+        columns: [TripStopTable.colMarkerId],
+        where: '${TripStopTable.colMarkerId} IS NOT NULL');
+    return {for (final r in rows) r[TripStopTable.colMarkerId]! as String};
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // 花費
   // ══════════════════════════════════════════════════════════════════════════
 

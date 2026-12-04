@@ -2,6 +2,7 @@ import '../../../marker/domain/entities/marker_entity.dart';
 import '../entities/add_stops_result.dart';
 import '../entities/trip_entity.dart';
 import '../entities/trip_expense_entity.dart';
+import '../entities/trip_status.dart';
 import '../entities/trip_stop_entity.dart';
 
 abstract interface class TripRepository {
@@ -46,6 +47,28 @@ abstract interface class TripRepository {
   /// 同一旅程已有相同來源標記時略過，並回報略過數量。
   Future<AddStopsResult> addStopsFromMarkers(
       String tripId, int dayIndex, List<MarkerEntity> markers);
+
+  // ── 到達狀態（皆在 transaction 內完成；只寫 trip_stops）───────────────────
+
+  /// 把地點標記為已到達並綁定標記。
+  /// 只允許從 pending 變更；其他狀態、地點不存在、或標記已綁定其他地點時拋出 StateError。
+  Future<TripStopEntity> markStopArrived(
+      String stopId, String markerId, DateTime arrivedAt, ArrivalSource source);
+
+  /// 撤銷自動判定：只有目前綁定的 marker_id 等於 [expectedMarkerId]
+  /// （且仍是自動到達）時，才還原為 pending 並清空 marker_id、arrived_at、arrival_source。
+  /// 不符時不做任何事，回傳 null；成功時回傳還原後的內容。
+  Future<TripStopEntity?> revertStopArrival(
+      String stopId, String expectedMarkerId);
+
+  /// 手動切換狀態：
+  ///   - arrived：arrival_source = manual、arrived_at = 現在（marker_id 保留）
+  ///   - skipped / pending：清空 marker_id、arrived_at、arrival_source
+  /// 地點不存在時拋出 StateError。
+  Future<TripStopEntity> setStopStatus(String stopId, StopStatus status);
+
+  /// 已綁定到任何地點的標記 id（全部旅程）
+  Future<Set<String>> getBoundMarkerIds();
 
   // ── 花費 ────────────────────────────────────────────────────────────────
 

@@ -143,6 +143,66 @@ class FakeTripRepository implements TripRepository {
     return AddStopsResult(added: added, skipped: skipped);
   }
 
+  // ── 到達狀態（比照 TripRepositoryImpl 的規則）────────────────────────────
+
+  /// 依時間順序記錄寫入呼叫（測試確認「沒有寫入」用）
+  final statusWrites = <String>[];
+
+  @override
+  Future<TripStopEntity> markStopArrived(String stopId, String markerId,
+      DateTime arrivedAt, ArrivalSource source) async {
+    final s = stops[stopId];
+    if (s == null) throw StateError('找不到地點 $stopId');
+    if (s.status != StopStatus.pending) throw StateError('只能從 pending 變更');
+    if (stops.values.any((o) => o.markerId == markerId)) {
+      throw StateError('標記已綁定');
+    }
+    statusWrites.add('arrived:$stopId');
+    return stops[stopId] = s.copyWith(
+        status: StopStatus.arrived,
+        markerId: markerId,
+        arrivedAt: arrivedAt,
+        arrivalSource: source);
+  }
+
+  @override
+  Future<TripStopEntity?> revertStopArrival(
+      String stopId, String expectedMarkerId) async {
+    final s = stops[stopId];
+    if (s == null ||
+        s.markerId != expectedMarkerId ||
+        s.status != StopStatus.arrived ||
+        s.arrivalSource != ArrivalSource.auto) {
+      return null;
+    }
+    statusWrites.add('revert:$stopId');
+    return stops[stopId] = s.copyWith(
+        status: StopStatus.pending,
+        markerId: null,
+        arrivedAt: null,
+        arrivalSource: null);
+  }
+
+  @override
+  Future<TripStopEntity> setStopStatus(String stopId, StopStatus status) async {
+    final s = stops[stopId];
+    if (s == null) throw StateError('找不到地點 $stopId');
+    statusWrites.add('${status.name}:$stopId');
+    final arrived = status == StopStatus.arrived;
+    return stops[stopId] = s.copyWith(
+      status: status,
+      arrivedAt: arrived ? DateTime(2026, 12, 2, 10) : null,
+      arrivalSource: arrived ? ArrivalSource.manual : null,
+      markerId: arrived ? s.markerId : null,
+    );
+  }
+
+  @override
+  Future<Set<String>> getBoundMarkerIds() async => {
+        for (final s in stops.values)
+          if (s.markerId != null) s.markerId!,
+      };
+
   // ── 花費（本批畫面用不到）────────────────────────────────────────────────
   @override
   Future<void> addExpense(TripExpenseEntity e) async {}

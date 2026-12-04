@@ -217,4 +217,92 @@ void main() {
 
     await target.closeDatabase();
   });
+
+  test('i. 自動 / 手動已到達的地點（含 marker_id、arrived_at）還原後逐欄一致', () async {
+    final source = DatabaseHelper.forPath(
+        p.join(root.path, 'source', 'travel_mark.db'),
+        factory: databaseFactoryFfi);
+    final sourceDb = await source.database;
+    await sourceDb.insert('markers', {
+      'id': 'm0',
+      'title': '早餐',
+      'country': 'Taiwan',
+      'created_at': DateTime(2026, 12, 1, 8, 30).millisecondsSinceEpoch,
+      'latitude': 24.75,
+      'longitude': 121.75,
+      'rating': 4,
+      'category': 'food',
+    });
+    final repo = TripRepositoryImpl(TripLocalDatasourceImpl(source),
+        clock: () => DateTime(2026, 12, 1, 15, 45, 30, 123, 456));
+    await repo.createTrip(TripEntity(
+      id: 't',
+      name: '宜蘭',
+      startDate: DateTime(2026, 12, 1),
+      endDate: DateTime(2026, 12, 2),
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+    ));
+    for (final id in ['auto', 'manual', 'skip', 'todo']) {
+      await repo.addStop(TripStopEntity(
+          id: id,
+          tripId: 't',
+          dayIndex: 0,
+          name: '地點 $id',
+          latitude: 24.75,
+          longitude: 121.75));
+    }
+    // 以正式的寫入方法產生各種狀態
+    await repo.markStopArrived(
+        'auto', 'm0', DateTime(2026, 12, 1, 8, 30, 0, 7, 8), ArrivalSource.auto);
+    await repo.setStopStatus('manual', StopStatus.arrived);
+    await repo.setStopStatus('skip', StopStatus.skipped);
+
+    final expectedRows = await rows(sourceDb, 'trip_stops');
+    final expectedStops = await repo.getStopsByTrip('t');
+    final auto = expectedStops.singleWhere((s) => s.id == 'auto');
+    expect(auto.markerId, 'm0');
+    expect(auto.arrivedAt, DateTime(2026, 12, 1, 8, 30, 0, 7, 8));
+    expect(auto.arrivalSource, ArrivalSource.auto);
+
+    // ── 備份 → 還原到另一個資料庫 ────────────────────────────────────────
+    final upload = _CaptureUpload();
+    await BackupRepositoryImpl(
+      databaseHelper: source,
+      uploadTargetFactory: () => upload,
+      temporaryDirectory: () async => dir('source_tmp'),
+      documentsDirectory: () async => dir('source_docs'),
+      downloadsDirectory: () async => dir('source_downloads'),
+      appVersion: () async => '1.5.1+16',
+    ).createBackup();
+    await source.closeDatabase();
+
+    final target = DatabaseHelper.forPath(
+        p.join(root.path, 'target', 'travel_mark.db'),
+        factory: databaseFactoryFfi);
+    final targetDocs = dir('target_docs');
+    PhotoPathResolver.initForTest(p.join(targetDocs.path, 'photos'));
+    final restorer = BackupRestorer(
+      database: target,
+      temporaryDirectory: () async => dir('target_tmp'),
+      documentsDirectory: () async => targetDocs,
+      downloadSource: _BytesDownload(upload.bytes!),
+    );
+    await restorer.apply(await restorer.prepare('backup'));
+
+    // ── 比對：資料列逐欄一致、entity 一致 ────────────────────────────────
+    final targetDb = await target.database;
+    expect(await rows(targetDb, 'trip_stops'), equals(expectedRows));
+    final restored =
+        await TripRepositoryImpl(TripLocalDatasourceImpl(target)).getStopsByTrip('t');
+    expect(restored, equals(expectedStops));
+    final restoredAuto = restored.singleWhere((s) => s.id == 'auto');
+    expect(restoredAuto.markerId, 'm0', reason: '標記一併還原，關聯仍在');
+    expect(restoredAuto.arrivedAt, DateTime(2026, 12, 1, 8, 30, 0, 7, 8));
+    final restoredManual = restored.singleWhere((s) => s.id == 'manual');
+    expect(restoredManual.arrivalSource, ArrivalSource.manual);
+    expect(restoredManual.arrivedAt, DateTime(2026, 12, 1, 15, 45, 30, 123, 456));
+
+    await target.closeDatabase();
+  });
 }

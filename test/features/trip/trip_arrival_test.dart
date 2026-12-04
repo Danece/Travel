@@ -1,0 +1,417 @@
+// 自動判定到達與手動狀態：整合測試（sqflite_common_ffi 暫存資料庫）
+//
+//   c. 配對後 trip_stops 正確，markers 逐筆內容完全不變
+//   d. 撤銷：正常還原；使用者已手動改為略過後再撤銷，不動任何資料
+//   e. coordinator 發生例外時，標記仍成功儲存
+//   f. 設定關閉時不比對
+//   h. 手動切換狀態的欄位清除行為
+//   另含：只允許從 pending 標記到達、備份旗標、找出剛儲存的標記
+
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:travel_mark/core/database/database_helper.dart';
+import 'package:travel_mark/core/services/preferences_service.dart';
+import 'package:travel_mark/features/marker/data/datasources/marker_local_datasource_impl.dart';
+import 'package:travel_mark/features/marker/data/repositories/marker_repository_impl.dart';
+import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
+import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
+import 'package:travel_mark/features/trip/data/datasources/trip_local_datasource_impl.dart';
+import 'package:travel_mark/features/trip/data/repositories/trip_repository_impl.dart';
+import 'package:travel_mark/features/trip/domain/entities/trip_entity.dart';
+import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
+import 'package:travel_mark/features/trip/domain/entities/trip_stop_entity.dart';
+import 'package:travel_mark/features/trip/domain/repositories/trip_repository.dart';
+import 'package:travel_mark/features/trip/presentation/providers/trip_arrival_coordinator.dart';
+import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
+
+const _lat = 24.75;
+const _lng = 121.75;
+
+/// 所有方法都拋出例外的 repository：模擬 coordinator 內部出錯
+class _ExplodingTripRepository implements TripRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      Future<Never>.error(StateError('資料庫壞了'));
+}
+
+void main() {
+  late Directory root;
+  late DatabaseHelper helper;
+  late Database db;
+  late TripRepositoryImpl repo;
+  late MarkerRepositoryImpl markerRepo;
+  late ProviderContainer container;
+  late DateTime now;
+  var markerReads = 0;
+
+  setUpAll(sqfliteFfiInit);
+
+  ProviderContainer makeContainer({TripRepository? tripRepo}) =>
+      ProviderContainer(overrides: [
+        tripRepositoryProvider.overrideWithValue(tripRepo ?? repo),
+        markerRepositoryProvider.overrideWithValue(markerRepo),
+        arrivalMarkerReaderProvider.overrideWithValue(() {
+          markerReads++;
+          return markerRepo.getAllMarkers();
+        }),
+      ]);
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    root = Directory.systemTemp.createTempSync('travel_mark_arrival_');
+    helper = DatabaseHelper.forPath(p.join(root.path, 'travel_mark.db'),
+        factory: databaseFactoryFfi);
+    db = await helper.database;
+    now = DateTime(2026, 12, 2, 18, 30);
+    markerReads = 0;
+    repo = TripRepositoryImpl(TripLocalDatasourceImpl(helper), clock: () => now);
+    markerRepo = MarkerRepositoryImpl(MarkerLocalDatasourceImpl(helper));
+    container = makeContainer();
+
+    // 旅程 12/01 ~ 12/03（Day 0 ~ 2），兩個地點
+    await repo.createTrip(TripEntity(
+      id: 't',
+      name: '宜蘭',
+      startDate: DateTime(2026, 12, 1),
+      endDate: DateTime(2026, 12, 3),
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+    ));
+    for (final (id, day, dLat) in [('s0', 0, 0.0), ('s1', 1, 0.0005)]) {
+      await repo.addStop(TripStopEntity(
+          id: id,
+          tripId: 't',
+          dayIndex: day,
+          name: '地點 $id',
+          latitude: _lat + dLat,
+          longitude: _lng));
+    }
+  });
+
+  tearDown(() async {
+    container.dispose();
+    await helper.closeDatabase();
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
+  // ── 工具 ────────────────────────────────────────────────────────────────
+
+  MarkerEntity marker(String id, DateTime at, {double dLat = 0}) =>
+      MarkerEntity(
+        id: id,
+        title: '標記 $id',
+        country: 'Taiwan',
+        createdAt: at,
+        latitude: _lat + dLat,
+        longitude: _lng,
+        rating: 4,
+        note: '備註 $id',
+        photoPaths: ['photos/$id.jpg'],
+        category: 'food',
+        weatherCondition: 'clear',
+        temperature: 18.5,
+      );
+
+  Future<List<Map<String, Object?>>> rows(String table) =>
+      db.query(table, orderBy: 'id');
+
+  Future<Map<String, Object?>> stopRow(String id) async =>
+      (await db.query('trip_stops', where: 'id = ?', whereArgs: [id])).single;
+
+  Future<bool> backupFlag() =>
+      PreferencesService.instance.getHasUnbackedChanges();
+
+  Future<void> resetBackupFlag() =>
+      PreferencesService.instance.setHasUnbackedChanges(false);
+
+  TripArrivalCoordinator coordinator() =>
+      container.read(tripArrivalCoordinatorProvider);
+
+  // ── c. 配對 ─────────────────────────────────────────────────────────────
+
+  group('c. 自動判定到達', () {
+    test('配對後 trip_stops 正確，markers 逐筆內容完全不變', () async {
+      // Day 1（12/02）的標記：在 s0 與 s1 之間，較靠近 s0，但 s1 才是同一天
+      final m = marker('m1', DateTime(2026, 12, 2, 9, 15), dLat: 0.0002);
+      await markerRepo.insertMarker(m);
+      await markerRepo.insertMarker(marker('other', DateTime(2025, 1, 1)));
+      final markersBefore = await rows('markers');
+      final s0Before = await stopRow('s0');
+
+      final match = await coordinator().onMarkerCreated(m);
+
+      expect(match?.stop.id, 's1', reason: '同日優先');
+      expect(match!.sameDay, isTrue);
+      expect(match.distanceMeters, closeTo(33.4, 1));
+
+      final s1 = await stopRow('s1');
+      expect(s1['status'], 'arrived');
+      expect(s1['marker_id'], 'm1');
+      expect(s1['arrival_source'], 'auto');
+      expect(DateTime.parse(s1['arrived_at']! as String), m.createdAt,
+          reason: '到達時間 = 標記時間');
+      expect(await stopRow('s0'), s0Before, reason: '其他地點不動');
+      expect(await rows('markers'), markersBefore, reason: 'markers 逐筆不變');
+      expect(await backupFlag(), isTrue);
+    });
+
+    test('同一個標記再判定一次不會綁定第二個地點', () async {
+      final m = marker('m1', DateTime(2026, 12, 1, 9));
+      await markerRepo.insertMarker(m);
+      expect((await coordinator().onMarkerCreated(m))?.stop.id, 's0');
+      expect(await coordinator().onMarkerCreated(m), isNull);
+      expect((await stopRow('s1'))['status'], 'pending');
+    });
+
+    test('超出門檻、日期不在旅程內 → 不寫入', () async {
+      final far = marker('far', DateTime(2026, 12, 1, 9), dLat: 0.01); // 約 1.1 公里
+      final late = marker('late', DateTime(2026, 12, 4, 9));
+      for (final m in [far, late]) {
+        await markerRepo.insertMarker(m);
+        expect(await coordinator().onMarkerCreated(m), isNull);
+      }
+      for (final s in await rows('trip_stops')) {
+        expect(s['status'], 'pending');
+        expect(s['marker_id'], isNull);
+      }
+    });
+
+    test('onMarkerSaved：以標題、座標、時間找出剛儲存的標記再判定', () async {
+      final at = DateTime(2026, 12, 1, 9, 30, 12, 345, 678); // 含微秒
+      await container.read(markerNotifierProvider.notifier).add(
+            title: '午餐',
+            country: 'Taiwan',
+            latitude: _lat,
+            longitude: _lng,
+            rating: 4,
+            createdAt: at,
+          );
+      final match = await coordinator().onMarkerSaved(
+          title: '午餐', latitude: _lat, longitude: _lng, createdAt: at);
+      expect(match?.stop.id, 's0');
+      final saved = (await markerRepo.getAllMarkers()).single;
+      expect(match!.marker.id, saved.id);
+      expect((await stopRow('s0'))['marker_id'], saved.id);
+    });
+
+    test('只允許從 pending 標記到達；其他狀態拋 StateError 且不寫入', () async {
+      await repo.setStopStatus('s0', StopStatus.skipped);
+      final before = await stopRow('s0');
+      await expectLater(
+          repo.markStopArrived('s0', 'm1', now, ArrivalSource.auto),
+          throwsStateError);
+      expect(await stopRow('s0'), before);
+    });
+  });
+
+  // ── d. 撤銷 ─────────────────────────────────────────────────────────────
+
+  group('d. 撤銷', () {
+    late MarkerEntity m;
+
+    setUp(() async {
+      m = marker('m1', DateTime(2026, 12, 1, 9));
+      await markerRepo.insertMarker(m);
+    });
+
+    test('正常還原為 pending，清空 marker_id、arrived_at、arrival_source', () async {
+      final match = (await coordinator().onMarkerCreated(m))!;
+      await resetBackupFlag();
+
+      expect(await coordinator().undo(match), isTrue);
+      final s0 = await stopRow('s0');
+      expect(s0['status'], 'pending');
+      expect(s0['marker_id'], isNull);
+      expect(s0['arrived_at'], isNull);
+      expect(s0['arrival_source'], isNull);
+      expect(await backupFlag(), isTrue);
+    });
+
+    test('使用者已手動改為略過後再撤銷 → 不動任何資料、不設備份旗標', () async {
+      final match = (await coordinator().onMarkerCreated(m))!;
+      await container
+          .read(tripNotifierProvider.notifier)
+          .setStopStatus('s0', StopStatus.skipped);
+      final allBefore = await rows('trip_stops');
+      await resetBackupFlag();
+
+      expect(await coordinator().undo(match), isFalse);
+      expect(await rows('trip_stops'), allBefore);
+      expect(await backupFlag(), isFalse);
+    });
+
+    test('使用者改成手動已到達後再撤銷 → 不動任何資料', () async {
+      final match = (await coordinator().onMarkerCreated(m))!;
+      await repo.setStopStatus('s0', StopStatus.arrived);
+      final before = await stopRow('s0');
+      expect(await coordinator().undo(match), isFalse);
+      expect(await stopRow('s0'), before);
+    });
+
+    test('expectedMarkerId 不符 → 不動任何資料', () async {
+      await coordinator().onMarkerCreated(m);
+      final before = await stopRow('s0');
+      expect(await repo.revertStopArrival('s0', 'someone-else'), isNull);
+      expect(await stopRow('s0'), before);
+    });
+  });
+
+  // ── e. coordinator 例外 ─────────────────────────────────────────────────
+
+  test('e. coordinator 發生例外時，標記仍成功儲存', () async {
+    container.dispose();
+    container = makeContainer(tripRepo: _ExplodingTripRepository());
+    final at = DateTime(2026, 12, 1, 9);
+
+    // 與新增標記頁相同的順序：先儲存標記，再呼叫 coordinator
+    await container.read(markerNotifierProvider.notifier).add(
+        title: '午餐', country: 'Taiwan', latitude: _lat, longitude: _lng,
+        rating: 4, createdAt: at);
+    final match = await container
+        .read(tripArrivalCoordinatorProvider)
+        .onMarkerSaved(title: '午餐', latitude: _lat, longitude: _lng, createdAt: at);
+
+    expect(match, isNull, reason: '例外被吞掉，回傳 null');
+    final saved = await markerRepo.getAllMarkers();
+    expect(saved.single.title, '午餐');
+    // onMarkerCreated 直接呼叫也不拋出
+    expect(await container
+        .read(tripArrivalCoordinatorProvider)
+        .onMarkerCreated(saved.single), isNull);
+  });
+
+  // ── f. 設定關閉 ─────────────────────────────────────────────────────────
+
+  test('f. 設定關閉時不比對、不讀取標記', () async {
+    await PreferencesService.instance.setAutoArrivalEnabled(false);
+    final m = marker('m1', DateTime(2026, 12, 1, 9));
+    await markerRepo.insertMarker(m);
+    final before = await rows('trip_stops');
+
+    expect(await coordinator().onMarkerCreated(m), isNull);
+    expect(
+        await coordinator().onMarkerSaved(
+            title: m.title,
+            latitude: m.latitude,
+            longitude: m.longitude,
+            createdAt: m.createdAt),
+        isNull);
+    expect(await rows('trip_stops'), before);
+    expect(markerReads, 0);
+  });
+
+  test('判定距離設定生效（50 公尺時約 55 公尺的地點不配對）', () async {
+    await PreferencesService.instance.setArrivalThresholdMeters(50);
+    final m = marker('m1', DateTime(2026, 12, 2, 9), dLat: 0.0005 + 0.0005);
+    await markerRepo.insertMarker(m); // 距 s1 約 55 公尺
+    expect(await coordinator().onMarkerCreated(m), isNull);
+  });
+
+  // ── h. 手動切換 ─────────────────────────────────────────────────────────
+
+  group('h. 手動切換狀態', () {
+    Future<void> autoArrive() async {
+      final m = marker('m1', DateTime(2026, 12, 1, 9));
+      await markerRepo.insertMarker(m);
+      await coordinator().onMarkerCreated(m);
+    }
+
+    test('pending → 已到達：arrival_source = manual，arrived_at = 現在', () async {
+      await resetBackupFlag();
+      await container
+          .read(tripNotifierProvider.notifier)
+          .setStopStatus('s0', StopStatus.arrived);
+      final s0 = await stopRow('s0');
+      expect(s0['status'], 'arrived');
+      expect(s0['arrival_source'], 'manual');
+      expect(DateTime.parse(s0['arrived_at']! as String), now);
+      expect(s0['marker_id'], isNull);
+      expect(await backupFlag(), isTrue);
+    });
+
+    test('自動已到達 → 已到達（手動）：改為 manual、時間更新、保留 marker_id', () async {
+      await autoArrive();
+      await repo.setStopStatus('s0', StopStatus.arrived);
+      final s0 = await stopRow('s0');
+      expect(s0['arrival_source'], 'manual');
+      expect(DateTime.parse(s0['arrived_at']! as String), now);
+      expect(s0['marker_id'], 'm1');
+    });
+
+    for (final target in [StopStatus.skipped, StopStatus.pending]) {
+      test('已到達 → ${target.name}：清空 marker_id、arrived_at、arrival_source',
+          () async {
+        await autoArrive();
+        final markersBefore = await rows('markers');
+        await resetBackupFlag();
+        await container
+            .read(tripNotifierProvider.notifier)
+            .setStopStatus('s0', target);
+        final s0 = await stopRow('s0');
+        expect(s0['status'], target.name);
+        expect(s0['marker_id'], isNull);
+        expect(s0['arrived_at'], isNull);
+        expect(s0['arrival_source'], isNull);
+        expect(s0['name'], '地點 s0', reason: '其他欄位不動');
+        expect(await rows('markers'), markersBefore);
+        expect(await backupFlag(), isTrue);
+      });
+    }
+
+    test('地點不存在 → StateError', () async {
+      await expectLater(
+          repo.setStopStatus('nope', StopStatus.skipped), throwsStateError);
+    });
+  });
+
+  // ── 標記被刪除 ──────────────────────────────────────────────────────────
+
+  test('綁定的標記被刪除：地點維持已到達，讀取時 markerId 為 null', () async {
+    final m = marker('m1', DateTime(2026, 12, 1, 9));
+    await markerRepo.insertMarker(m);
+    await coordinator().onMarkerCreated(m);
+    await markerRepo.deleteMarker('m1');
+
+    final s0 = (await repo.getStopsByTrip('t')).firstWhere((s) => s.id == 's0');
+    expect(s0.status, StopStatus.arrived);
+    expect(s0.arrivalSource, ArrivalSource.auto);
+    expect(s0.markerId, isNull);
+    expect((await stopRow('s0'))['marker_id'], 'm1', reason: '資料庫內容不改');
+  });
+
+  // ── 重新比對（寫入）──────────────────────────────────────────────────────
+
+  test('重新比對：預覽不寫入；只寫入傳入（勾選）的項目，markers 不變', () async {
+    await markerRepo.insertMarker(marker('a', DateTime(2026, 12, 1, 9)));
+    await markerRepo.insertMarker(
+        marker('b', DateTime(2026, 12, 2, 9), dLat: 0.0005));
+    final markersBefore = await rows('markers');
+    final stopsBefore = await rows('trip_stops');
+
+    final preview = await coordinator().previewRematch('t');
+    expect([for (final m in preview) '${m.marker.id}→${m.stop.id}'],
+        ['a→s0', 'b→s1']);
+    expect(await rows('trip_stops'), stopsBefore, reason: '預覽不寫入');
+
+    // 只套用第二筆
+    expect(await coordinator().applyRematch([preview[1]]), 1);
+    expect((await stopRow('s0'))['status'], 'pending');
+    final s1 = await stopRow('s1');
+    expect(s1['status'], 'arrived');
+    expect(s1['marker_id'], 'b');
+    expect(s1['arrival_source'], 'auto');
+    expect(await rows('markers'), markersBefore);
+  });
+
+  test('重新比對：旅程為 done 時沒有任何配對', () async {
+    await markerRepo.insertMarker(marker('a', DateTime(2026, 12, 1, 9)));
+    final trip = (await repo.getTripById('t'))!;
+    await repo.updateTrip(trip.copyWith(status: TripStatus.done));
+    expect(await coordinator().previewRematch('t'), isEmpty);
+  });
+}

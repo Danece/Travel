@@ -73,10 +73,51 @@ extension TripL10n on AppLocalizations {
   String get tripReorderFailed => isEn ? 'Failed to reorder' : '排序失敗';
 
   String stopStatusLabel(StopStatus s) => switch (s) {
-        StopStatus.pending => isEn ? 'Not visited' : '未抵達',
-        StopStatus.arrived => isEn ? 'Arrived' : '已抵達',
-        StopStatus.skipped => isEn ? 'Skipped' : '已略過',
+        StopStatus.pending => isEn ? 'To visit' : '待前往',
+        StopStatus.arrived => isEn ? 'Arrived' : '已到達',
+        StopStatus.skipped => isEn ? 'Skipped' : '略過',
       };
+
+  // ── 到達狀態 ────────────────────────────────────────────────────────────
+  String get stopStatusChange => isEn ? 'Change status' : '變更狀態';
+  String get stopStatusArrivedManual =>
+      isEn ? 'Arrived (manual)' : '已到達（手動）';
+  String get arrivalSourceAuto => isEn ? 'Auto' : '自動';
+  String get arrivalSourceManual => isEn ? 'Manual' : '手動';
+  String get stopMarkerDeleted => isEn ? 'Marker deleted' : '標記已刪除';
+  String get stopStatusChangeFailed =>
+      isEn ? 'Failed to change status' : '變更狀態失敗';
+  String arrivalAutoMarked(String stopName, int meters) => isEn
+      ? 'Marked "$stopName" as arrived (about $meters m away)'
+      : '已將「$stopName」設為已到達（距離約 $meters 公尺）';
+  String get arrivalUndo => isEn ? 'Undo' : '撤銷';
+  String get arrivalUndone =>
+      isEn ? 'Arrival undone' : '已撤銷到達判定';
+  String get arrivalUndoSkipped => isEn
+      ? 'The stop was changed afterwards, so nothing was undone'
+      : '地點狀態已被變更，未撤銷';
+
+  // ── 重新比對標記 ────────────────────────────────────────────────────────
+  String get rematchMenu => isEn ? 'Re-match markers' : '重新比對標記';
+  String get rematchTitle =>
+      isEn ? 'Mark these stops as arrived?' : '將以下地點設為已到達？';
+  String get rematchNone =>
+      isEn ? 'No markers to match' : '沒有可比對的標記';
+  String rematchConfirm(int n) => isEn ? 'Apply $n' : '套用 $n 筆';
+  String rematchApplied(int n) =>
+      isEn ? 'Marked $n stops as arrived' : '已將 $n 個地點設為已到達';
+  String get rematchFailed => isEn ? 'Re-match failed' : '重新比對失敗';
+  String rematchDistance(int meters) => isEn ? '$meters m' : '$meters 公尺';
+
+  // ── 設定頁：旅程 ────────────────────────────────────────────────────────
+  String get settingsTripSection => isEn ? 'Trips' : '旅程';
+  String get settingsAutoArrival =>
+      isEn ? 'Auto-detect arrival' : '自動判定到達';
+  String get settingsAutoArrivalSubtitle => isEn
+      ? 'When you add a marker near a planned stop, mark the stop as arrived'
+      : '新增標記時，若在計畫地點附近，自動將該地點設為已到達';
+  String get settingsArrivalDistance => isEn ? 'Detection distance' : '判定距離';
+  String settingsArrivalMeters(int m) => isEn ? '$m m' : '$m 公尺';
 
   // ── 從已有標記挑選 ──────────────────────────────────────────────────────
   String get pickMarkersTitle => isEn ? 'Pick from markers' : '從已有標記挑選';
@@ -121,8 +162,8 @@ extension TripL10n on AppLocalizations {
       ? 'Detected country: $country (for reference only, not saved)'
       : '偵測到的國家：$country（僅供參考，不會寫入）';
   String get stopStatusReadOnly => isEn
-      ? 'Arrival tracking will be available in a later version'
-      : '到達判定將於後續版本提供';
+      ? 'Change the status from the status label in the stop list'
+      : '可在地點列表點狀態標籤變更';
   String get stopDelete => isEn ? 'Delete Stop' : '刪除地點';
   String get stopDeleteConfirm => isEn
       ? 'Delete this stop? No markers will be deleted.'

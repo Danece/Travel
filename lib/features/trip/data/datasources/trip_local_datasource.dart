@@ -46,6 +46,31 @@ abstract interface class TripLocalDatasource {
     String Function() newId,
   );
 
+  // ── 到達狀態（皆在單一 transaction 內完成）───────────────────────────────
+
+  /// pending → arrived，寫入 marker_id、arrived_at、arrival_source。
+  /// 地點不存在、狀態不是 pending、或標記已綁定到其他地點時拋出 StateError。
+  Future<TripStopModel> markStopArrived(
+      String stopId, String markerId, DateTime arrivedAt, String source);
+
+  /// 只有目前是「自動到達且綁定 [expectedMarkerId]」時才還原為 pending；
+  /// 回傳還原後的內容，不符條件時回傳 null（不寫入任何資料）。
+  Future<TripStopModel?> revertStopArrival(
+      String stopId, String expectedMarkerId);
+
+  /// 寫入狀態、arrived_at、arrival_source；[clearMarkerId] 為 true 時一併清空 marker_id。
+  /// 地點不存在時拋出 StateError。
+  Future<TripStopModel> writeStopStatus(
+    String stopId, {
+    required String status,
+    required DateTime? arrivedAt,
+    required String? arrivalSource,
+    required bool clearMarkerId,
+  });
+
+  /// 已綁定到任何地點的標記 id（全部旅程；含已刪除標記的殘留 id）
+  Future<Set<String>> getBoundMarkerIds();
+
   // ── 花費 ────────────────────────────────────────────────────────────────
   Future<void> insertExpense(TripExpenseModel expense);
 

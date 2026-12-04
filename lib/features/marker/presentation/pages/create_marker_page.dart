@@ -13,6 +13,8 @@ import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/utils/photo_storage.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
+import '../../../trip/presentation/providers/trip_arrival_coordinator.dart';
+import '../../../trip/presentation/widgets/arrival_snackbar.dart';
 import '../../domain/entities/marker_category.dart';
 import '../providers/marker_provider.dart';
 import '../models/map_picker_result.dart';
@@ -286,6 +288,10 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
 
     setState(() => _isSubmitting = true);
 
+    // 儲存後頁面會關閉：事先取得，讓到達提示與「撤銷」在上一頁仍可使用
+    final messenger = ScaffoldMessenger.of(context);
+    final arrivalCoordinator = ref.read(tripArrivalCoordinatorProvider);
+
     try {
       await ref.read(markerNotifierProvider.notifier).add(
             title: _titleController.text.trim(),
@@ -305,10 +311,24 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
             weatherIcon: _weatherResult?.icon,
           );
 
+      // 標記已儲存成功：自動判定是否到達旅程地點。
+      // coordinator 內部吞掉所有例外，失敗只會回傳 null，不影響儲存結果。
+      final arrival = await arrivalCoordinator.onMarkerSaved(
+        title: _titleController.text.trim(),
+        latitude: double.parse(_latController.text),
+        longitude: double.parse(_lngController.text),
+        createdAt: _selectedDate,
+      );
+      if (arrival != null) {
+        showArrivalSnackBar(messenger, l10n, arrival, arrivalCoordinator);
+      }
+
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.markerSaved)),
-        );
+        if (arrival == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.markerSaved)),
+          );
+        }
         Navigator.of(context).pop();
       }
     } catch (e) {

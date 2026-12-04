@@ -8,10 +8,13 @@ import '../../../marker/presentation/models/map_picker_result.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_stop_entity.dart';
+import '../providers/trip_arrival_coordinator.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
 import '../widgets/marker_pick_sheet.dart';
+import '../widgets/rematch_preview_dialog.dart';
+import '../widgets/stop_status_chip.dart';
 import '../widgets/trip_delete.dart';
 import '../widgets/trip_widgets.dart';
 import 'stop_edit_page.dart';
@@ -24,10 +27,11 @@ import 'stop_edit_page.dart';
 // - Day 1 … Day N 分頁（N 由起訖日期計算；若有地點超出也會顯示到該天）
 // - 分頁內列出該天地點：長按拖曳排序（放開後呼叫 reorderStops），點擊進入編輯
 // - 底部：「從地圖新增」「選已有標記」，都加入「目前選中的 Day」
-// - 地點狀態只顯示，不提供變更（到達判定屬於後續版本）
+// - 地點列顯示狀態標籤；點標籤開啟底部選單手動切換（已到達 / 略過 / 待前往）
+// - 右上角選單「重新比對標記」：預覽配對結果，勾選確認後才寫入
 
 /// 右上角「更多」選單的項目
-enum _TripMenuAction { edit, delete }
+enum _TripMenuAction { edit, rematch, delete }
 
 class TripDetailPage extends ConsumerStatefulWidget {
   const TripDetailPage({
@@ -64,6 +68,29 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
       setState(() => _deleting = false); // 失敗留在本頁，可再試
     }
     finishTripDeleteAndLeave(context, messenger, l10n, result);
+  }
+
+  /// 重新比對標記：預覽 → 使用者勾選確認 → 寫入勾選的項目
+  Future<void> _rematch() async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final coordinator = ref.read(tripArrivalCoordinatorProvider);
+    void show(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+
+    try {
+      final matches = await coordinator.previewRematch(tripId);
+      if (!mounted) return;
+      if (matches.isEmpty) return show(l10n.rematchNone);
+
+      final selected = await showRematchPreviewDialog(context, matches);
+      if (selected == null || selected.isEmpty) return;
+      final applied = await coordinator.applyRematch(selected);
+      show(l10n.rematchApplied(applied));
+    } catch (e) {
+      show('${l10n.rematchFailed}：$e');
+    }
   }
 
   @override
@@ -107,6 +134,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   : const Icon(Icons.more_vert),
               onSelected: (action) => switch (action) {
                 _TripMenuAction.edit => context.push('/trips/$tripId/edit'),
+                _TripMenuAction.rematch => _rematch(),
                 _TripMenuAction.delete => _delete(trip),
               },
               itemBuilder: (_) => [
@@ -115,6 +143,14 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   child: ListTile(
                     leading: const Icon(Icons.edit_outlined),
                     title: Text(l10n.tripEdit),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _TripMenuAction.rematch,
+                  child: ListTile(
+                    leading: const Icon(Icons.where_to_vote_outlined),
+                    title: Text(l10n.rematchMenu),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -415,6 +451,25 @@ class _DayStopListState extends ConsumerState<_DayStopList> {
     }
   }
 
+  /// 點狀態標籤：開啟底部選單手動切換狀態
+  Future<void> _changeStatus(TripStopEntity stop) async {
+    final l10n = widget.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final status = await showStopStatusSheet(context, stop, l10n);
+    if (status == null || !mounted) return;
+    // 沒有實際變更（同狀態；已是手動到達又選已到達）時不寫入
+    final unchanged = status == stop.status &&
+        (status != StopStatus.arrived ||
+            stop.arrivalSource == ArrivalSource.manual);
+    if (unchanged) return;
+    try {
+      await ref.read(tripNotifierProvider.notifier).setStopStatus(stop.id, status);
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('${l10n.stopStatusChangeFailed}：$e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = widget.l10n;
@@ -446,6 +501,7 @@ class _DayStopListState extends ConsumerState<_DayStopList> {
         currency: widget.currency,
         l10n: l10n,
         onTap: () => widget.onTapStop(_items[i]),
+        onTapStatus: () => _changeStatus(_items[i]),
       ),
     );
   }
@@ -453,8 +509,9 @@ class _DayStopListState extends ConsumerState<_DayStopList> {
 
 // ── 地點列 ────────────────────────────────────────────────────────────────────
 //
-// 顯示：時間（若有）、名稱、種類圖示、預算；來自標記時加註「來自標記」；
-// 狀態只顯示（已抵達打勾、略過加刪除線）。標記已被刪除的地點照常顯示。
+// 顯示：時間（若有）、狀態標籤（可點擊切換）、名稱、種類圖示、預算；
+// 來自標記時加註「來自標記」；略過加刪除線。
+// 已到達者另顯示到達時間與「自動 / 手動」；綁定標記已被刪除時維持已到達並加註「標記已刪除」。
 
 class _StopTile extends StatelessWidget {
   const _StopTile({
@@ -463,12 +520,14 @@ class _StopTile extends StatelessWidget {
     required this.currency,
     required this.l10n,
     required this.onTap,
+    required this.onTapStatus,
   });
 
   final TripStopEntity stop;
   final String currency;
   final AppLocalizations l10n;
   final VoidCallback onTap;
+  final VoidCallback onTapStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -494,21 +553,13 @@ class _StopTile extends StatelessWidget {
         ),
         subtitle: Wrap(
           spacing: 6,
+          runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (stop.plannedTime != null) Text(stop.plannedTime!),
-            if (stop.status != StopStatus.pending)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (stop.status == StopStatus.arrived)
-                    Icon(Icons.check_circle,
-                        size: 14, color: Colors.green.shade600),
-                  const SizedBox(width: 2),
-                  Text(l10n.stopStatusLabel(stop.status),
-                      style: theme.textTheme.labelSmall),
-                ],
-              ),
+            StopStatusChip(stop: stop, l10n: l10n, onTap: onTapStatus),
+            if (stop.status == StopStatus.arrived)
+              StopArrivalInfo(stop: stop, l10n: l10n),
             if (stop.sourceMarkerId != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),

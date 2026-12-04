@@ -13,6 +13,7 @@ import '../../domain/entities/trip_expense_entity.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_stop_entity.dart';
 import '../../domain/repositories/trip_repository.dart';
+import '../../domain/services/arrival_matcher.dart';
 
 part 'trip_provider.g.dart';
 
@@ -190,6 +191,57 @@ class TripNotifier extends _$TripNotifier {
       await _afterWrite(tripId, stops: true);
     }
     return result;
+  }
+
+  // ── 到達狀態 ────────────────────────────────────────────────────────────
+
+  /// 地點標記為已到達並綁定標記（只允許從 pending 變更，否則拋 StateError）
+  Future<TripStopEntity> markStopArrived(
+    String stopId,
+    String markerId,
+    DateTime arrivedAt,
+    ArrivalSource source,
+  ) async {
+    final saved =
+        await _repo.markStopArrived(stopId, markerId, arrivedAt, source);
+    await _afterWrite(saved.tripId, stops: true);
+    return saved;
+  }
+
+  /// 撤銷自動判定；回傳是否真的還原（條件不符時不寫入、不設定備份旗標）
+  Future<bool> revertStopArrival(String stopId, String expectedMarkerId) async {
+    final reverted = await _repo.revertStopArrival(stopId, expectedMarkerId);
+    if (reverted == null) return false;
+    await _afterWrite(reverted.tripId, stops: true);
+    return true;
+  }
+
+  /// 手動切換地點狀態（已到達 / 略過 / 待前往）
+  Future<TripStopEntity> setStopStatus(String stopId, StopStatus status) async {
+    final saved = await _repo.setStopStatus(stopId, status);
+    await _afterWrite(saved.tripId, stops: true);
+    return saved;
+  }
+
+  /// 「重新比對標記」確認後逐筆寫入（自動到達，到達時間為標記時間）。
+  /// 預覽之後資料已被改動（例如地點已不是 pending）的項目略過；回傳實際寫入的數量。
+  Future<int> applyArrivalMatches(List<ArrivalMatch> matches) async {
+    var applied = 0;
+    final tripIds = <String>{};
+    for (final m in matches) {
+      try {
+        await _repo.markStopArrived(
+            m.stop.id, m.marker.id, m.marker.createdAt, ArrivalSource.auto);
+        applied++;
+        tripIds.add(m.stop.tripId);
+      } on StateError {
+        // 狀態已改變：略過這一筆
+      }
+    }
+    for (final id in tripIds) {
+      await _afterWrite(id, stops: true);
+    }
+    return applied;
   }
 
   // ── 花費 ────────────────────────────────────────────────────────────────

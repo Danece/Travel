@@ -364,17 +364,17 @@ void main() {
       expect(find.byType(StopEditPage), findsNothing);
     });
 
-    testWidgets('狀態只顯示、不提供變更', (tester) async {
+    testWidgets('編輯頁狀態只顯示、不提供變更（在列表的狀態標籤變更）', (tester) async {
       repo.stops['a'] = repo.stops['a']!.copyWith(status: StopStatus.arrived);
       await pumpDetail(tester);
-      expect(find.text('已抵達'), findsOneWidget, reason: '列表顯示狀態');
+      expect(find.text('已到達'), findsOneWidget, reason: '列表顯示狀態');
 
       await openStop(tester, '地點 a');
       // 狀態列在表單最下方，先捲動到可見
-      await tester.scrollUntilVisible(find.text('到達判定將於後續版本提供'), 200,
+      await tester.scrollUntilVisible(find.text('可在地點列表點狀態標籤變更'), 200,
           scrollable: find.byType(Scrollable).last);
-      expect(find.text('已抵達'), findsOneWidget);
-      expect(find.text('到達判定將於後續版本提供'), findsOneWidget);
+      expect(find.text('已到達'), findsOneWidget);
+      expect(find.text('可在地點列表點狀態標籤變更'), findsOneWidget);
       expect(find.byType(SegmentedButton<StopStatus>), findsNothing);
       expect(find.byType(DropdownButtonFormField<StopStatus>), findsNothing);
     });
