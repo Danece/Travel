@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/place_search_service.dart';
+
 class AppLocalizations {
   AppLocalizations(this.locale);
   final Locale locale;
@@ -53,6 +55,31 @@ class AppLocalizations {
   String get ratingDistrib => isEn ? 'Rating Distribution' : '評分分佈';
   String get categoryDistrib => isEn ? 'Category Distribution' : '標記種類分佈';
   String recordCount(int n) => isEn ? '$n records' : '$n 筆';
+  // 地圖選點：地點搜尋
+  String get placeSearchHint => isEn ? 'Search for a place' : '輸入地點名稱搜尋';
+  String get placeSearchNoResult =>
+      isEn ? 'No matching places found' : '找不到符合的地點';
+  String get placeSearchFailed => isEn
+      ? 'Search failed. Check your connection and try again.'
+      : '搜尋失敗，請確認網路連線後再試';
+  String get placeSearchClear => isEn ? 'Clear' : '清除';
+
+  /// 搜尋次數已達上限（limit 為 0 表示 Google Cloud 端配額已用完）
+  String placeSearchQuota(PlaceSearchQuotaExceeded e) {
+    if (e.limit == 0) {
+      return isEn
+          ? 'Search quota for today is used up. Please try again tomorrow.'
+          : '今日搜尋額度已用完，請明天再試';
+    }
+    if (e.daily) {
+      return isEn
+          ? 'Daily search limit (${e.limit}) reached. Please try again tomorrow.'
+          : '今日搜尋次數已達上限（${e.limit} 次），請明天再試';
+    }
+    return isEn
+        ? 'Monthly search limit (${e.limit}) reached. Available again next month.'
+        : '本月搜尋次數已達上限（${e.limit} 次），下個月恢復';
+  }
   // 統計概覽（新版）
   String get statsUnitRecords => isEn ? 'footprints' : '筆足跡';
   String statsAcrossCountries(int n) =>

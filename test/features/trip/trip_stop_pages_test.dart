@@ -251,6 +251,25 @@ void main() {
       expect(find.text('淺草寺'), findsOneWidget);
     });
 
+    testWidgets('在地圖上搜尋並選了地點 → 名稱預填該地點，可直接儲存', (tester) async {
+      pickResults = [
+        const MapPickerResult(
+            latLng: LatLng(35.7148, 139.7967),
+            detectedCountry: '日本',
+            placeName: '淺草寺'),
+      ];
+      await pumpDetail(tester);
+      await tester.tap(find.text('從地圖新增'));
+      await tester.pumpAndSettle();
+
+      final name = find.widgetWithText(TextFormField, '地點名稱');
+      expect(tester.widget<TextFormField>(name).controller!.text, '淺草寺');
+      await tester.tap(find.text('儲存'));
+      await tester.pumpAndSettle();
+      final added = repo.stops.values.singleWhere((s) => s.name == '淺草寺');
+      expect((added.latitude, added.longitude), (35.7148, 139.7967));
+    });
+
     testWidgets('取消選點 → 不開啟新增頁', (tester) async {
       await pumpDetail(tester);
       await tester.tap(find.text('從地圖新增'));

@@ -9,7 +9,12 @@ class MapPickerResult {
   const MapPickerResult({
     required this.latLng,
     this.detectedCountry,
+    this.placeName,
   });
+
+  /// 透過地點搜尋選到、且確認時仍在該地點的名稱；
+  /// 沒有搜尋或之後把地圖移開時為 null
+  final String? placeName;
 
   /// 使用者在地圖上選取的座標
   final LatLng latLng;

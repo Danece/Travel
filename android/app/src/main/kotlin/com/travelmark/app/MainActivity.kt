@@ -1,6 +1,7 @@
 package com.travelmark.app
 
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,11 +13,14 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "com.travelmark.app/downloads"
+        // 地點搜尋：提供 Places API 所需的金鑰與 App 識別
+        private const val PLACES_CHANNEL = "com.travelmark.app/places"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,6 +31,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PLACES_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "getConfig") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    result.success(placesConfig())
+                } catch (e: Exception) {
+                    result.error("CONFIG_ERROR", e.message, null)
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -61,6 +78,31 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /**
+     * 地點搜尋設定：
+     * - apiKey：AndroidManifest 中的 Google Maps 金鑰（由 secrets.properties 注入）
+     * - packageName / certSha1：金鑰若限制「Android 應用程式」，
+     *   REST 呼叫需附上 X-Android-Package 與 X-Android-Cert（簽章 SHA-1，大寫、無冒號）
+     */
+    private fun placesConfig(): Map<String, String> {
+        val appInfo = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+        val apiKey = appInfo.metaData?.getString("com.google.android.geo.API_KEY") ?: ""
+
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                .signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+        }
+        val certSha1 = signatures?.firstOrNull()?.let { sig ->
+            MessageDigest.getInstance("SHA-1").digest(sig.toByteArray())
+                .joinToString("") { "%02X".format(it) }
+        } ?: ""
+
+        return mapOf("apiKey" to apiKey, "packageName" to packageName, "certSha1" to certSha1)
     }
 
     private fun readFileBytes(path: String): ByteArray {

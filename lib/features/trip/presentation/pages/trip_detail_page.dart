@@ -221,6 +221,8 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
           initialLatitude: picked.latLng.latitude,
           initialLongitude: picked.latLng.longitude,
           detectedCountry: picked.detectedCountry,
+          // 在地圖上搜尋並選了地點：名稱預填該地點
+          initialName: picked.placeName,
           pickLocation: widget.pickLocation,
         ),
       ),

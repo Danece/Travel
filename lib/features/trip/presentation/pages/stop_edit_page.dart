@@ -15,17 +15,19 @@ import '../utils/trip_format.dart';
 // StopEditPage：新增 / 編輯旅程地點
 // ══════════════════════════════════════════════════════════════════════════════
 //
-// - 新增模式（stop == null）：座標由「從地圖新增」帶入，名稱預填空白；
+// - 新增模式（stop == null）：座標由「從地圖新增」帶入；名稱預填地圖上
+//   用地點搜尋選到的名稱（沒有搜尋則空白）；
 //   地圖偵測到的國家只顯示作參考，不寫入任何欄位
 // - 編輯模式：可刪除（不會刪除任何標記）；改所在 Day 時排到新那一天最後
 // - 座標可點擊，重新用 MapPickerPage 選點
 // - 狀態只顯示、不可變更（到達判定屬於後續版本）
 // - 儲存時地點已不存在（StateError）→ 顯示「這個地點已不存在」並返回
 
-/// 開啟地圖選點頁（沿用標記功能的 MapPickerPage），取消時回傳 null
+/// 開啟地圖選點頁（沿用標記功能的 MapPickerPage，並開啟地點搜尋），取消時回傳 null
 Future<MapPickerResult?> pickLocationOnMap(BuildContext context) =>
     Navigator.of(context).push<MapPickerResult>(
-      MaterialPageRoute(builder: (_) => const MapPickerPage()),
+      MaterialPageRoute(
+          builder: (_) => const MapPickerPage(enableSearch: true)),
     );
 
 class StopEditPage extends ConsumerStatefulWidget {
@@ -37,6 +39,7 @@ class StopEditPage extends ConsumerStatefulWidget {
     required double this.initialLatitude,
     required double this.initialLongitude,
     this.detectedCountry,
+    this.initialName,
     this.pickLocation = pickLocationOnMap,
   }) : stop = null;
 
@@ -49,7 +52,8 @@ class StopEditPage extends ConsumerStatefulWidget {
   })  : initialDayIndex = null,
         initialLatitude = null,
         initialLongitude = null,
-        detectedCountry = null;
+        detectedCountry = null,
+        initialName = null;
 
   final TripEntity trip;
   final TripStopEntity? stop;
@@ -59,6 +63,9 @@ class StopEditPage extends ConsumerStatefulWidget {
 
   /// 地圖偵測到的國家（僅顯示參考）
   final String? detectedCountry;
+
+  /// 新增時預填的名稱（在地圖上用地點搜尋選到的名稱）；可自行修改
+  final String? initialName;
 
   /// 重新選點的方式；預設開啟 MapPickerPage，測試時可替換
   final Future<MapPickerResult?> Function(BuildContext context) pickLocation;
@@ -87,7 +94,8 @@ class _StopEditPageState extends ConsumerState<StopEditPage> {
   void initState() {
     super.initState();
     final s = widget.stop;
-    _name = TextEditingController(text: s?.name ?? ''); // 新增時名稱預填空白
+    // 新增時：有搜尋選到的地點名稱就預填，否則空白
+    _name = TextEditingController(text: s?.name ?? widget.initialName ?? '');
     _budget = TextEditingController(
         text: s?.budget == null ? '' : _plainNumber(s!.budget!));
     _note = TextEditingController(text: s?.note ?? '');
@@ -143,6 +151,9 @@ class _StopEditPageState extends ConsumerState<StopEditPage> {
       _latitude = result.latLng.latitude;
       _longitude = result.latLng.longitude;
       _detectedCountry = result.detectedCountry; // 仍然只是參考
+      // 重新選點時用搜尋選了地點：只在名稱還空白時填入，不覆蓋已輸入的名稱
+      final searched = result.placeName;
+      if (searched != null && _name.text.trim().isEmpty) _name.text = searched;
     });
   }
 

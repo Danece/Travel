@@ -4,8 +4,11 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/geocoding_service.dart';
+import '../../../../core/services/place_search_service.dart';
 import '../models/map_picker_result.dart';
+import '../widgets/place_search_bar.dart';
 
 // ── 地圖選點頁面 ───────────────────────────────────────────────────────────
 //
@@ -14,6 +17,10 @@ import '../models/map_picker_result.dart';
 //   2. 使用者拖動地圖，中央 pin 固定，底部即時顯示座標
 //   3. 點擊「確認此位置」→ 呼叫 Geocoding API 偵測國家（最多等 5 秒）
 //   4. Navigator.pop() 回傳 MapPickerResult（含座標與偵測到的國家）
+//
+// enableSearch = true 時（行程「從地圖新增」），上方多一個地點搜尋欄：
+//   輸入名稱 → 搜尋 → 點選結果 → 地圖移到該地點（放大到 16）
+//   確認時若地圖中心仍在該地點 30 公尺內，一併帶回地點名稱（預填行程地點名稱）
 //
 // 呼叫範例：
 //   final result = await Navigator.of(context).push<MapPickerResult>(
@@ -25,10 +32,26 @@ import '../models/map_picker_result.dart';
 //   }
 
 class MapPickerPage extends ConsumerStatefulWidget {
-  const MapPickerPage({super.key});
+  const MapPickerPage({super.key, this.enableSearch = false});
+
+  /// 是否在地圖上方顯示地點搜尋欄（行程「從地圖新增」使用）
+  final bool enableSearch;
 
   @override
   ConsumerState<MapPickerPage> createState() => _MapPickerPageState();
+}
+
+/// 搜尋選到的地點離目前地圖中心多遠（公尺）以內，仍視為「就是這個地點」
+const double kPlaceNameKeepDistanceMeters = 30;
+
+/// 確認位置時要帶回的地點名稱：搜尋選到的地點，且地圖中心仍在它附近才帶回；
+/// 使用者之後把地圖拖到別處時不帶（名稱已不符合）
+String? placeNameIfStillAt(PlaceSearchResult? place, LatLng current,
+    {double maxMeters = kPlaceNameKeepDistanceMeters}) {
+  if (place == null) return null;
+  final meters = Geolocator.distanceBetween(
+      place.latitude, place.longitude, current.latitude, current.longitude);
+  return meters <= maxMeters ? place.name : null;
 }
 
 class _MapPickerPageState extends ConsumerState<MapPickerPage> {
@@ -49,6 +72,34 @@ class _MapPickerPageState extends ConsumerState<MapPickerPage> {
 
   /// 位置權限是否被拒絕（決定是否顯示 myLocationButton）
   bool _locationDenied = false;
+
+  /// 最近一次從搜尋結果選到的地點（確認時用來帶回名稱）
+  PlaceSearchResult? _searchedPlace;
+
+  /// 使用者已選了搜尋結果：GPS 定位晚回來時不要把地圖拉走
+  bool _userPicked = false;
+
+  /// 選了搜尋結果：移動地圖到該地點並放大
+  void _onPlaceSelected(PlaceSearchResult place) {
+    final target = LatLng(place.latitude, place.longitude);
+    setState(() {
+      _searchedPlace = place;
+      _userPicked = true;
+      _currentLatLng = target;
+    });
+    _mapController?.animateCamera(CameraUpdate.newLatLngZoom(target, 16));
+  }
+
+  Future<List<PlaceSearchResult>> _search(String query) {
+    final isEn = AppLocalizations.of(context).isEn;
+    // 以目前地圖中心為偏好範圍，優先列出附近的地點
+    return PlaceSearchService.instance.search(
+      query,
+      languageCode: isEn ? 'en' : 'zh-TW',
+      biasLat: _currentLatLng.latitude,
+      biasLng: _currentLatLng.longitude,
+    );
+  }
 
   // ── 生命週期 ────────────────────────────────────────────────────────────
 
@@ -98,6 +149,11 @@ class _MapPickerPageState extends ConsumerState<MapPickerPage> {
         ),
       );
       if (!mounted) return;
+      // 定位期間使用者已從搜尋選了地點：不要覆蓋
+      if (_userPicked) {
+        setState(() => _isLocating = false);
+        return;
+      }
 
       final latLng = LatLng(position.latitude, position.longitude);
       setState(() {
@@ -211,6 +267,7 @@ class _MapPickerPageState extends ConsumerState<MapPickerPage> {
       MapPickerResult(
         latLng: _currentLatLng,
         detectedCountry: detectedCountry,
+        placeName: placeNameIfStillAt(_searchedPlace, _currentLatLng),
       ),
     );
   }
@@ -226,7 +283,13 @@ class _MapPickerPageState extends ConsumerState<MapPickerPage> {
           // 重新定位按鈕
           IconButton(
             tooltip: '定位到目前位置',
-            onPressed: _isLocating ? null : _initLocation,
+            // 使用者主動按定位：即使之前選過搜尋結果，也移到目前位置
+            onPressed: _isLocating
+                ? null
+                : () {
+                    _userPicked = false;
+                    _initLocation();
+                  },
             icon: _isLocating
                 ? const SizedBox(
                     width: 20,
@@ -288,13 +351,25 @@ class _MapPickerPageState extends ConsumerState<MapPickerPage> {
             ),
           ),
 
-          // ── 定位中提示橫幅（取得 GPS 期間顯示）──────────────────────
+          // ── 定位中提示橫幅（取得 GPS 期間顯示；有搜尋欄時放在搜尋欄下方）──
           if (_isLocating)
-            const Positioned(
-              top: 16,
+            Positioned(
+              top: widget.enableSearch ? 80 : 16,
               left: 0,
               right: 0,
-              child: Center(child: _LocatingBanner()),
+              child: const Center(child: _LocatingBanner()),
+            ),
+
+          // ── 地點搜尋欄（最後加入 Stack，結果清單疊在橫幅與地圖之上）──────
+          if (widget.enableSearch)
+            Positioned(
+              top: 12,
+              left: 12,
+              right: 12,
+              child: PlaceSearchBar(
+                search: _search,
+                onSelected: _onPlaceSelected,
+              ),
             ),
 
           // ── 底部座標面板 + 確認按鈕 ───────────────────────────────────
