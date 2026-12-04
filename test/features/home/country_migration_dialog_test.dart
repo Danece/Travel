@@ -21,6 +21,7 @@ import 'package:travel_mark/features/home/presentation/widgets/country_migration
 import 'package:travel_mark/features/marker/data/datasources/marker_table.dart';
 import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
+import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 
 const _summary = CountryMigrationSummary(
   markerChanges: [
@@ -45,6 +46,8 @@ Widget _home() => ProviderScope(
               lastUpdated: DateTime(2024),
             )),
         markerNotifierProvider.overrideWith(_EmptyMarkers.new),
+        // 首頁「記一筆」捷徑會讀取旅程；以空清單取代，避免併發查詢鎖死
+        tripListProvider.overrideWith((ref) async => []),
       ],
       child: const MaterialApp(
         locale: Locale('zh', 'TW'),

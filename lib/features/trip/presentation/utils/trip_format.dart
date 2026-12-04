@@ -4,6 +4,7 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_stop_entity.dart';
 import '../../domain/services/arrival_time.dart';
+import '../../domain/services/trip_money.dart';
 import '../trip_l10n.dart';
 
 // ── 旅程畫面用的日期 / 金額 / 天數工具（純函式）──────────────────────────────
@@ -39,9 +40,37 @@ String formatArrivalTime(DateTime d) => isDateOnly(d)
     ? _arrivalDateFormat.format(d)
     : _arrivalDateTimeFormat.format(d);
 
-/// 金額：千分位、最多兩位小數，後接幣別，例如「12,345.5 JPY」
-String formatTripMoney(double amount, String currency) =>
-    '${NumberFormat('#,##0.##').format(amount)} $currency';
+/// 常用幣別符號；不在表內的幣別以「代碼 + 空格」顯示（例如「MYR 12.5」）
+const _currencySymbols = {
+  'TWD': 'NT\$',
+  'JPY': '¥',
+  'USD': 'US\$',
+  'EUR': '€',
+  'GBP': '£',
+  'KRW': '₩',
+  'THB': '฿',
+  'HKD': 'HK\$',
+  'CNY': 'CN¥',
+  'SGD': 'S\$',
+  'VND': '₫',
+  'PHP': '₱',
+  'AUD': 'A\$',
+  'NZD': 'NZ\$',
+  'CAD': 'C\$',
+};
+
+/// 金額顯示的唯一出口（預算、花費、小計、總計、SnackBar 都經過這裡）：
+/// 先依幣別小數位四捨五入（JPY / KRW / VND 0 位，其餘 2 位），
+/// 再加千分位與幣別符號；小數尾端的 0 省略。
+/// 例：formatTripMoney(1200, 'JPY') →「¥1,200」、formatTripMoney(0.3, 'TWD') →「NT$0.3」
+String formatTripMoney(double amount, String currency) {
+  final rounded = roundMoney(amount, currency);
+  final pattern = currencyDecimals(currency) == 0 ? '#,##0' : '#,##0.##';
+  final number = NumberFormat(pattern, 'en_US').format(rounded.abs());
+  final sign = rounded < 0 ? '-' : '';
+  final symbol = _currencySymbols[currency.toUpperCase()];
+  return symbol == null ? '$sign$currency $number' : '$sign$symbol$number';
+}
 
 /// 只取日期部分（以 UTC 計算，避免日光節約時間造成天數誤差）
 DateTime _dateOnlyUtc(DateTime d) => DateTime.utc(d.year, d.month, d.day);

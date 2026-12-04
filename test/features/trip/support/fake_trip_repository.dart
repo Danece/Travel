@@ -100,7 +100,13 @@ class FakeTripRepository implements TripRepository {
   }
 
   @override
-  Future<void> deleteStop(String stopId) async => stops.remove(stopId);
+  Future<void> deleteStop(String stopId) async {
+    stops.remove(stopId);
+    // 比照資料庫 ON DELETE SET NULL：花費保留、關聯清空
+    for (final e in expenses.values.where((e) => e.stopId == stopId).toList()) {
+      expenses[e.id] = e.copyWith(stopId: null);
+    }
+  }
 
   @override
   Future<void> reorderStops(String tripId, int day, List<String> ids) async {
@@ -203,15 +209,27 @@ class FakeTripRepository implements TripRepository {
           if (s.markerId != null) s.markerId!,
       };
 
-  // ── 花費（本批畫面用不到）────────────────────────────────────────────────
+  // ── 花費（不存在時拋 StateError，比照 TripRepositoryImpl）──────────────────
+  final expenses = <String, TripExpenseEntity>{};
+
   @override
-  Future<void> addExpense(TripExpenseEntity e) async {}
+  Future<void> addExpense(TripExpenseEntity e) async => expenses[e.id] = e;
+
   @override
-  Future<void> updateExpense(TripExpenseEntity e) async {}
+  Future<void> updateExpense(TripExpenseEntity e) async {
+    if (!expenses.containsKey(e.id)) throw StateError('找不到花費 ${e.id}');
+    expenses[e.id] = e;
+  }
+
   @override
-  Future<void> deleteExpense(String id) async {}
+  Future<void> deleteExpense(String id) async {
+    if (expenses.remove(id) == null) throw StateError('找不到花費 $id');
+  }
+
   @override
-  Future<List<TripExpenseEntity>> getExpensesByTrip(String t) async => [];
+  Future<List<TripExpenseEntity>> getExpensesByTrip(String t) async =>
+      expenses.values.where((e) => e.tripId == t).toList()
+        ..sort((a, b) => a.spentAt.compareTo(b.spentAt));
 }
 
 /// 假的標記 Notifier：回傳固定清單；任何寫入方法被呼叫都會記錄並拋出，

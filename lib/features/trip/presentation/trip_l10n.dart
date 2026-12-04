@@ -1,5 +1,7 @@
 import '../../../core/l10n/app_localizations.dart';
+import '../domain/entities/expense_category.dart';
 import '../domain/entities/trip_status.dart';
+import '../domain/services/trip_money.dart';
 
 // ── 旅程規劃畫面的文字（中 / 英）────────────────────────────────────────────
 //
@@ -109,6 +111,57 @@ extension TripL10n on AppLocalizations {
   String get rematchFailed => isEn ? 'Re-match failed' : '重新比對失敗';
   String rematchDistance(int meters) => isEn ? '$meters m' : '$meters 公尺';
   String get rematchGraceTag => isEn ? ' (grace day)' : '（寬限日）';
+
+  // ── 記帳 ────────────────────────────────────────────────────────────────
+  String get expenseAdd => isEn ? 'Add expense' : '記一筆';
+  String expenseShortcut(String tripName) =>
+      isEn ? 'Add expense · $tripName' : '記一筆 · $tripName';
+  String get expenseEdit => isEn ? 'Edit expense' : '編輯花費';
+  String get expenseTab => isEn ? 'Expenses' : '花費';
+  String get expenseAmount => isEn ? 'Amount' : '金額';
+  String get expenseCategoryLabel => isEn ? 'Category' : '分類';
+  String get expenseNote => isEn ? 'Note (optional)' : '備註（選填）';
+  String get expenseStop => isEn ? 'Linked stop (optional)' : '關聯地點（選填）';
+  String get expenseStopNone => isEn ? 'None' : '不關聯';
+  String get expenseTime => isEn ? 'Time' : '時間';
+  String get expenseSave => isEn ? 'Save' : '儲存';
+  String get expenseDelete => isEn ? 'Delete' : '刪除';
+  String get expenseDeleteConfirm =>
+      isEn ? 'Delete this expense?' : '刪除這筆花費？';
+  String expenseSaved(String money) => isEn ? 'Recorded $money' : '已記錄 $money';
+  String get expenseUpdated => isEn ? 'Expense updated' : '已更新花費';
+  String get expenseDeleted => isEn ? 'Expense deleted' : '已刪除花費';
+  String get expenseNotFound =>
+      isEn ? 'This expense no longer exists' : '這筆花費已不存在';
+  String get expenseSaveFailed => isEn ? 'Failed to save' : '儲存失敗';
+  String get expenseEmpty =>
+      isEn ? 'No expenses yet' : '還沒有任何花費';
+  String get expenseTotal => isEn ? 'Total spent' : '總花費';
+  String expenseOfBudget(String budget) =>
+      isEn ? 'of $budget budget' : '／ 預算 $budget';
+  String expenseOverBudget(String money) =>
+      isEn ? 'Over budget by $money' : '超出預算 $money';
+  String expenseStopSubtotal(String money) =>
+      isEn ? 'Spent $money' : '花費 $money';
+  String expenseAmountError(ExpenseAmountError e, int decimals) => switch (e) {
+        ExpenseAmountError.empty => isEn ? 'Enter an amount' : '請輸入金額',
+        ExpenseAmountError.invalid => isEn ? 'Enter a number' : '請輸入數字',
+        ExpenseAmountError.notPositive =>
+          isEn ? 'Amount must be greater than 0' : '金額必須大於 0',
+        ExpenseAmountError.tooManyDecimals => decimals == 0
+            ? (isEn ? 'This currency has no decimals' : '此幣別不可有小數')
+            : (isEn
+                ? 'Up to $decimals decimal places'
+                : '最多 $decimals 位小數'),
+        ExpenseAmountError.tooLarge => isEn ? 'Amount is too large' : '金額過大',
+      };
+  String expenseCategoryName(ExpenseCategory c) => switch (c) {
+        ExpenseCategory.food => isEn ? 'Food' : '餐飲',
+        ExpenseCategory.transport => isEn ? 'Transport' : '交通',
+        ExpenseCategory.ticket => isEn ? 'Tickets' : '門票',
+        ExpenseCategory.shopping => isEn ? 'Shopping' : '購物',
+        ExpenseCategory.other => isEn ? 'Other' : '其他',
+      };
 
   // ── 設定頁：旅程 ────────────────────────────────────────────────────────
   String get settingsTripSection => isEn ? 'Trips' : '旅程';

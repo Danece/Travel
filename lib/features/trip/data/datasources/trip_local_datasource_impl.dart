@@ -399,9 +399,9 @@ class TripLocalDatasourceImpl implements TripLocalDatasource {
   }
 
   @override
-  Future<void> deleteExpense(String expenseId) async {
+  Future<int> deleteExpense(String expenseId) async {
     final db = await _db;
-    await db.delete(TripExpenseTable.tableName,
+    return db.delete(TripExpenseTable.tableName,
         where: '${TripExpenseTable.colId} = ?', whereArgs: [expenseId]);
   }
 

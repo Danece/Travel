@@ -305,4 +305,87 @@ void main() {
 
     await target.closeDatabase();
   });
+
+  test('f. 記帳：備份往返後花費逐筆一致（含小數、關聯清空、各分類）', () async {
+    final source = DatabaseHelper.forPath(
+        p.join(root.path, 'source', 'travel_mark.db'),
+        factory: databaseFactoryFfi);
+    final sourceDb = await source.database;
+    final repo = TripRepositoryImpl(TripLocalDatasourceImpl(source));
+    for (final (id, currency) in [('tw', 'TWD'), ('jp', 'JPY')]) {
+      await repo.createTrip(TripEntity(
+        id: id,
+        name: id,
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 3),
+        currency: currency,
+        budget: 1000,
+        createdAt: DateTime(2026, 11, 1),
+        updatedAt: DateTime(2026, 11, 1),
+      ));
+    }
+    for (final id in ['keep', 'gone']) {
+      await repo.addStop(TripStopEntity(
+          id: id, tripId: 'tw', dayIndex: 0, name: id,
+          latitude: 25.03, longitude: 121.56));
+    }
+    final expenses = [
+      TripExpenseEntity(id: 'e1', tripId: 'tw', stopId: 'keep', amount: 0.1,
+          category: 'food', note: '豆漿', spentAt: DateTime(2026, 12, 1, 7, 5)),
+      TripExpenseEntity(id: 'e2', tripId: 'tw', stopId: 'gone', amount: 0.2,
+          category: 'transport', spentAt: DateTime(2026, 12, 1, 8, 30, 15, 250)),
+      TripExpenseEntity(id: 'e3', tripId: 'tw', amount: 1234567.89,
+          category: 'shopping', note: '', spentAt: DateTime(2026, 12, 2, 21)),
+      TripExpenseEntity(id: 'e4', tripId: 'jp', amount: 1200,
+          category: 'ticket', spentAt: DateTime(2026, 12, 3, 10)),
+      // 未知分類字串也要原樣往返
+      TripExpenseEntity(id: 'e5', tripId: 'jp', amount: 980,
+          category: 'future-category', spentAt: DateTime(2026, 12, 3, 11)),
+    ];
+    for (final e in expenses) {
+      await repo.addExpense(e);
+    }
+    await repo.deleteStop('gone'); // e2 的關聯被 SET NULL
+
+    final expectedRows = await rows(sourceDb, 'trip_expenses');
+    final expectedTw = await repo.getExpensesByTrip('tw');
+    final expectedJp = await repo.getExpensesByTrip('jp');
+    expect(expectedTw.firstWhere((e) => e.id == 'e2').stopId, isNull);
+
+    // ── 備份 → 還原到另一個資料庫 ────────────────────────────────────────
+    final upload = _CaptureUpload();
+    await BackupRepositoryImpl(
+      databaseHelper: source,
+      uploadTargetFactory: () => upload,
+      temporaryDirectory: () async => dir('source_tmp'),
+      documentsDirectory: () async => dir('source_docs'),
+      downloadsDirectory: () async => dir('source_downloads'),
+      appVersion: () async => '1.5.1+16',
+    ).createBackup();
+    await source.closeDatabase();
+
+    final target = DatabaseHelper.forPath(
+        p.join(root.path, 'target', 'travel_mark.db'),
+        factory: databaseFactoryFfi);
+    final targetDocs = dir('target_docs');
+    PhotoPathResolver.initForTest(p.join(targetDocs.path, 'photos'));
+    final restorer = BackupRestorer(
+      database: target,
+      temporaryDirectory: () async => dir('target_tmp'),
+      documentsDirectory: () async => targetDocs,
+      downloadSource: _BytesDownload(upload.bytes!),
+    );
+    await restorer.apply(await restorer.prepare('backup'));
+
+    final targetDb = await target.database;
+    final targetRepo = TripRepositoryImpl(TripLocalDatasourceImpl(target));
+    expect(await rows(targetDb, 'trip_expenses'), equals(expectedRows));
+    expect(await targetRepo.getExpensesByTrip('tw'), equals(expectedTw));
+    expect(await targetRepo.getExpensesByTrip('jp'), equals(expectedJp));
+    expect((await targetRepo.getExpensesByTrip('tw'))
+        .firstWhere((e) => e.id == 'e3')
+        .amount, 1234567.89);
+
+    await target.closeDatabase();
+  });
 }

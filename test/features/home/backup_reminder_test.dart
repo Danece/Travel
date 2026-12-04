@@ -14,6 +14,7 @@ import 'package:travel_mark/features/home/domain/entities/travel_summary_entity.
 import 'package:travel_mark/features/marker/data/datasources/marker_table.dart';
 import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
+import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 
 // HomePage 的對話框邏輯與 DB 無關；以 overrides 餵入固定資料，
 // 避免 sqflite_common_ffi 在測試環境下與 travelSummaryProvider／
@@ -28,6 +29,8 @@ Widget _wrapHome() {
             lastUpdated: DateTime(2024, 1, 1),
           )),
       markerNotifierProvider.overrideWith(() => _FakeMarkerNotifier()),
+      // 首頁「記一筆」捷徑會讀取旅程；以空清單取代
+      tripListProvider.overrideWith((ref) async => []),
     ],
     child: MaterialApp(
       locale: const Locale('zh', 'TW'),

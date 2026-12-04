@@ -175,8 +175,10 @@ class TripRepositoryImpl implements TripRepository {
   }
 
   @override
-  Future<void> deleteExpense(String expenseId) =>
-      _datasource.deleteExpense(expenseId);
+  Future<void> deleteExpense(String expenseId) async {
+    final count = await _datasource.deleteExpense(expenseId);
+    if (count == 0) throw StateError('找不到花費 $expenseId');
+  }
 
   @override
   Future<List<TripExpenseEntity>> getExpensesByTrip(String tripId) async =>

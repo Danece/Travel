@@ -10,6 +10,7 @@ import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../trip/presentation/trip_l10n.dart';
+import '../../../trip/presentation/widgets/home_expense_shortcut.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
@@ -437,6 +438,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                   label: l10n.tripPlanning,
                   onTap: () => context.push('/trips'),
                 ),
+                // 有進行中旅程時：「記一筆 · 旅程名稱」捷徑（沒有時不佔空間）
+                const HomeExpenseShortcut(),
 
                 const SizedBox(height: 28),
 

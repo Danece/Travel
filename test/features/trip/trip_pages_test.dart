@@ -94,9 +94,12 @@ void main() {
       expect(stopsBeyondDayCount(stops, 2).keys.toList(), [2, 3]);
     });
 
-    test('金額格式', () {
-      expect(formatTripMoney(12345.5, 'JPY'), '12,345.5 JPY');
-      expect(formatTripMoney(80000, 'TWD'), '80,000 TWD');
+    test('金額格式：幣別符號、千分位、依幣別小數位四捨五入', () {
+      expect(formatTripMoney(12345.5, 'JPY'), '¥12,346', reason: 'JPY 0 位');
+      expect(formatTripMoney(80000, 'TWD'), 'NT\$80,000');
+      expect(formatTripMoney(12345.5, 'TWD'), 'NT\$12,345.5');
+      expect(formatTripMoney(12.345, 'USD'), 'US\$12.35');
+      expect(formatTripMoney(1234.5, 'MYR'), 'MYR 1,234.5', reason: '無符號的幣別');
     });
   });
 
@@ -295,10 +298,11 @@ void main() {
       await pumpApp(tester, '/trips/t');
 
       expect(find.text('進行中'), findsOneWidget);
-      expect(find.text('80,000 JPY'), findsOneWidget);
+      expect(find.text('¥80,000'), findsOneWidget);
       expect(find.text('Day 1'), findsOneWidget);
       expect(find.text('Day 3'), findsOneWidget);
       expect(find.text('Day 4'), findsNothing);
+      expect(find.text('花費'), findsOneWidget, reason: 'Day 分頁之後的花費分頁');
       expect(find.text('12/01'), findsOneWidget);
       expect(find.text('12/03'), findsOneWidget);
 
@@ -308,7 +312,7 @@ void main() {
       expect(find.text('地點 b'), findsOneWidget);
       // 時間只在有設定時顯示（沒有時間的地點不顯示佔位符號）
       expect(find.text('--:--'), findsNothing);
-      expect(find.text('1,500 JPY'), findsNWidgets(2));
+      expect(find.text('¥1,500'), findsNWidgets(2));
 
       await tester.tap(find.text('Day 2'));
       await tester.pumpAndSettle();

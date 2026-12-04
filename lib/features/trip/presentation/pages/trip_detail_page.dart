@@ -7,12 +7,16 @@ import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/presentation/models/map_picker_result.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_status.dart';
+import '../../domain/entities/trip_expense_entity.dart';
 import '../../domain/entities/trip_stop_entity.dart';
+import '../../domain/services/expense_summary.dart';
 import '../providers/trip_arrival_coordinator.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
+import '../widgets/expense_sheet.dart';
 import '../widgets/marker_pick_sheet.dart';
+import '../widgets/trip_expense_list.dart';
 import '../widgets/rematch_preview_dialog.dart';
 import '../widgets/stop_status_chip.dart';
 import '../widgets/trip_delete.dart';
@@ -29,6 +33,8 @@ import 'stop_edit_page.dart';
 // - 底部：「從地圖新增」「選已有標記」，都加入「目前選中的 Day」
 // - 地點列顯示狀態標籤；點標籤開啟底部選單手動切換（已到達 / 略過 / 待前往）
 // - 右上角選單「重新比對標記」：預覽配對結果，勾選確認後才寫入
+// - 常駐浮動按鈕「記一筆」；Day 分頁之後的「花費」分頁列出花費與預算進度；
+//   地點列顯示該地點的花費小計
 
 /// 右上角「更多」選單的項目
 enum _TripMenuAction { edit, rematch, delete }
@@ -99,6 +105,8 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     final l10n = AppLocalizations.of(context);
     final tripAsync = ref.watch(tripDetailProvider(tripId));
     final stopsAsync = ref.watch(tripStopsProvider(tripId));
+    // 花費只影響「花費」分頁與地點小計，載入失敗不擋住整頁
+    final expensesAsync = ref.watch(tripExpensesProvider(tripId));
 
     void retry() {
       ref.invalidate(tripDetailProvider(tripId));
@@ -178,6 +186,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   : _TripDetailBody(
                       trip: trip,
                       stops: stops!,
+                      expensesAsync: expensesAsync,
                       l10n: l10n,
                       pickLocation: pickLocation,
                     ),
@@ -189,12 +198,14 @@ class _TripDetailBody extends ConsumerStatefulWidget {
   const _TripDetailBody({
     required this.trip,
     required this.stops,
+    required this.expensesAsync,
     required this.l10n,
     required this.pickLocation,
   });
 
   final TripEntity trip;
   final List<TripStopEntity> stops;
+  final AsyncValue<List<TripExpenseEntity>> expensesAsync;
   final AppLocalizations l10n;
   final Future<MapPickerResult?> Function(BuildContext context) pickLocation;
 
@@ -206,33 +217,63 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
     with TickerProviderStateMixin {
   late TabController _tabs;
 
-  int get _tabCount => tripTabCount(widget.trip, widget.stops);
+  /// Day 分頁數
+  int get _dayCount => tripTabCount(widget.trip, widget.stops);
+
+  /// 全部分頁數：Day 1 … Day N，最後一個是「花費」
+  int get _tabCount => _dayCount + 1;
+
+  bool get _onExpenseTab => _tabs.index == _dayCount;
+
+  void _onTabChanged() => setState(() {}); // 切到 / 離開花費分頁時更新底部按鈕
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: _tabCount, vsync: this);
+    _tabs = TabController(length: _tabCount, vsync: this)
+      ..addListener(_onTabChanged);
   }
 
   @override
   void didUpdateWidget(_TripDetailBody old) {
     super.didUpdateWidget(old);
-    // 天數改變（編輯日期、地點移到超出範圍的天）時重建，盡量停留在原本的天
+    // 天數改變（編輯日期、地點移到超出範圍的天）時重建，盡量停留在原本的分頁；
+    // 原本在花費分頁就留在花費分頁
     if (_tabs.length != _tabCount) {
-      final keep = _tabs.index.clamp(0, _tabCount - 1);
-      _tabs.dispose();
-      _tabs = TabController(length: _tabCount, vsync: this, initialIndex: keep);
+      final wasExpense = _tabs.index == _tabs.length - 1;
+      final keep =
+          wasExpense ? _tabCount - 1 : _tabs.index.clamp(0, _dayCount - 1);
+      _tabs
+        ..removeListener(_onTabChanged)
+        ..dispose();
+      _tabs = TabController(length: _tabCount, vsync: this, initialIndex: keep)
+        ..addListener(_onTabChanged);
     }
   }
 
   @override
   void dispose() {
-    _tabs.dispose();
+    _tabs
+      ..removeListener(_onTabChanged)
+      ..dispose();
     super.dispose();
   }
 
-  /// 目前選中的 Day（0 起算）
-  int get _currentDay => _tabs.index;
+  /// 目前選中的 Day（0 起算；在花費分頁時為最後一天）
+  int get _currentDay => _tabs.index.clamp(0, _dayCount - 1);
+
+  /// 記一筆 / 編輯花費：開啟底部表單，完成後留在本頁並顯示結果
+  Future<void> _openExpense([TripExpenseEntity? expense]) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await showExpenseSheet(
+      context,
+      trip: widget.trip,
+      stops: widget.stops,
+      expense: expense,
+    );
+    showExpenseResultSnackBar(
+        messenger, widget.l10n, result, widget.trip.currency);
+  }
 
   void _openStop(TripStopEntity stop) => Navigator.of(context).push(
         MaterialPageRoute(
@@ -285,7 +326,11 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
   Widget build(BuildContext context) {
     final trip = widget.trip;
     final l10n = widget.l10n;
+    final dayCount = _dayCount;
     final tabCount = _tabCount;
+    final expenses = widget.expensesAsync.valueOrNull ?? const [];
+    // 地點列顯示的花費小計
+    final stopSubtotals = expenseSubtotalsByStop(expenses, trip.currency);
 
     return Column(
       children: [
@@ -295,7 +340,7 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
           isScrollable: tabCount > 4,
           tabAlignment: tabCount > 4 ? TabAlignment.start : null,
           tabs: [
-            for (var i = 0; i < tabCount; i++)
+            for (var i = 0; i < dayCount; i++)
               Tab(
                 height: 56,
                 child: Column(
@@ -309,31 +354,75 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
                   ],
                 ),
               ),
+            // 與 Day 分頁並列的「花費」分頁
+            Tab(
+              key: const ValueKey('tab-expenses'),
+              height: 56,
+              icon: const Icon(Icons.receipt_long_outlined, size: 20),
+              text: l10n.expenseTab,
+            ),
           ],
         ),
         const Divider(height: 1),
         Expanded(
-          child: TabBarView(
-            controller: _tabs,
+          child: Stack(
             children: [
-              for (var i = 0; i < tabCount; i++)
-                _DayStopList(
-                  key: ValueKey('day-$i'),
-                  tripId: trip.id,
-                  dayIndex: i,
-                  stops: widget.stops.where((s) => s.dayIndex == i).toList(),
-                  currency: trip.currency,
-                  l10n: l10n,
-                  onTapStop: _openStop,
+              TabBarView(
+                controller: _tabs,
+                children: [
+                  for (var i = 0; i < dayCount; i++)
+                    _DayStopList(
+                      key: ValueKey('day-$i'),
+                      tripId: trip.id,
+                      dayIndex: i,
+                      stops:
+                          widget.stops.where((s) => s.dayIndex == i).toList(),
+                      currency: trip.currency,
+                      expenseSubtotals: stopSubtotals,
+                      l10n: l10n,
+                      onTapStop: _openStop,
+                    ),
+                  widget.expensesAsync.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => TripErrorView(
+                      error: e,
+                      l10n: l10n,
+                      onRetry: () =>
+                          ref.invalidate(tripExpensesProvider(trip.id)),
+                    ),
+                    data: (list) => TripExpenseList(
+                      trip: trip,
+                      stops: widget.stops,
+                      expenses: list,
+                      l10n: l10n,
+                      onTapExpense: _openExpense,
+                    ),
+                  ),
+                ],
+              ),
+              // 常駐浮動按鈕「記一筆」（每個分頁都可用）
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: FloatingActionButton.extended(
+                  key: const ValueKey('fab-add-expense'),
+                  heroTag: 'trip-add-expense',
+                  onPressed: () => _openExpense(),
+                  icon: const Icon(Icons.add_card),
+                  label: Text(l10n.expenseAdd),
                 ),
+              ),
             ],
           ),
         ),
-        _BottomActions(
-          l10n: l10n,
-          onAddFromMap: _addFromMap,
-          onPickMarkers: _pickMarkers,
-        ),
+        // 新增地點的按鈕只在 Day 分頁顯示
+        if (!_onExpenseTab)
+          _BottomActions(
+            l10n: l10n,
+            onAddFromMap: _addFromMap,
+            onPickMarkers: _pickMarkers,
+          ),
       ],
     );
   }
@@ -408,6 +497,7 @@ class _DayStopList extends ConsumerStatefulWidget {
     required this.dayIndex,
     required this.stops,
     required this.currency,
+    required this.expenseSubtotals,
     required this.l10n,
     required this.onTapStop,
   });
@@ -416,6 +506,9 @@ class _DayStopList extends ConsumerStatefulWidget {
   final int dayIndex;
   final List<TripStopEntity> stops;
   final String currency;
+
+  /// 地點 id → 花費小計（只含有花費的地點）
+  final Map<String, double> expenseSubtotals;
   final AppLocalizations l10n;
   final ValueChanged<TripStopEntity> onTapStop;
 
@@ -492,13 +585,15 @@ class _DayStopListState extends ConsumerState<_DayStopList> {
 
     // 預設行為：行動裝置長按拖曳、桌面顯示拖曳把手
     return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+      // 底部留空間給浮動按鈕「記一筆」
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
       itemCount: _items.length,
       onReorder: _onReorder,
       itemBuilder: (context, i) => _StopTile(
         key: ValueKey(_items[i].id),
         stop: _items[i],
         currency: widget.currency,
+        expenseSubtotal: widget.expenseSubtotals[_items[i].id],
         l10n: l10n,
         onTap: () => widget.onTapStop(_items[i]),
         onTapStatus: () => _changeStatus(_items[i]),
@@ -518,6 +613,7 @@ class _StopTile extends StatelessWidget {
     super.key,
     required this.stop,
     required this.currency,
+    required this.expenseSubtotal,
     required this.l10n,
     required this.onTap,
     required this.onTapStatus,
@@ -525,6 +621,9 @@ class _StopTile extends StatelessWidget {
 
   final TripStopEntity stop;
   final String currency;
+
+  /// 此地點的花費小計；沒有花費時為 null（不顯示）
+  final double? expenseSubtotal;
   final AppLocalizations l10n;
   final VoidCallback onTap;
   final VoidCallback onTapStatus;
@@ -572,6 +671,23 @@ class _StopTile extends StatelessWidget {
                   style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSecondaryContainer),
                 ),
+              ),
+            // 有花費時顯示此地點的花費小計
+            if (expenseSubtotal != null)
+              Row(
+                key: ValueKey('stop-expense-${stop.id}'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.receipt_long_outlined,
+                      size: 13, color: theme.colorScheme.tertiary),
+                  const SizedBox(width: 2),
+                  Text(
+                    l10n.expenseStopSubtotal(
+                        formatTripMoney(expenseSubtotal!, currency)),
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: theme.colorScheme.tertiary),
+                  ),
+                ],
               ),
           ],
         ),

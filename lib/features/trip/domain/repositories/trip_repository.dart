@@ -74,6 +74,7 @@ abstract interface class TripRepository {
 
   Future<void> addExpense(TripExpenseEntity expense);
   Future<void> updateExpense(TripExpenseEntity expense);
+  /// 更新 / 刪除不存在的花費時拋出 StateError（不會寫入任何資料）
   Future<void> deleteExpense(String expenseId);
   Future<List<TripExpenseEntity>> getExpensesByTrip(String tripId);
 }
