@@ -244,6 +244,28 @@ void main() {
       expect(find.text('12/1・自動', findRichText: true), findsOneWidget);
     });
 
+    testWidgets('c. 重新比對預覽：寬限日配上的項目加註「（寬限日）」，可取消勾選', (tester) async {
+      markers = [
+        _marker('g', DateTime(2026, 11, 30, 9), title: '前一天'),
+        _marker('x', DateTime(2026, 12, 1, 9), title: '當天'),
+      ];
+      await pumpDetail(tester);
+      await openRematch(tester);
+
+      // 第一輪：當天 → a（同距離依 sort_order）；第二輪：前一天 → b
+      expect(find.text('地點 a ← 當天'), findsOneWidget);
+      expect(find.text('12/1 09:00・0 公尺'), findsOneWidget, reason: '期間內不加註');
+      expect(find.text('地點 b ← 前一天'), findsOneWidget);
+      expect(find.text('11/30 09:00・0 公尺（寬限日）'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('rematch-b'))); // 取消寬限項目
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('套用 1 筆'));
+      await tester.pumpAndSettle();
+      expect(repo.statusWrites, ['arrived:a']);
+      expect(repo.stops['b']!.status, StopStatus.pending);
+    });
+
     testWidgets('重新比對預覽：只有日期的標記顯示「12/1」', (tester) async {
       markers = [_marker('d', DateTime(2026, 12, 1), title: '補記')];
       await pumpDetail(tester);

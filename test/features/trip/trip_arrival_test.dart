@@ -200,7 +200,8 @@ void main() {
 
     test('超出門檻、日期不在旅程內 → 不寫入', () async {
       final far = marker('far', DateTime(2026, 12, 1, 9), dLat: 0.01); // 約 1.1 公里
-      final late = marker('late', DateTime(2026, 12, 4, 9));
+      // 迄日 12/03，寬限到 12/04；12/05 才算範圍外
+      final late = marker('late', DateTime(2026, 12, 5, 9));
       for (final m in [far, late]) {
         await markerRepo.insertMarker(m);
         expect(await coordinator().onMarkerCreated(m), isNull);
@@ -509,6 +510,71 @@ void main() {
     expect(await coordinator().applyRematch([preview[0]]), 1);
     expect(DateTime.parse((await stopRow('s0'))['arrived_at']! as String),
         DateTime(2026, 12, 1));
+  });
+
+  group('日期寬限（起訖日前後各 1 天）', () {
+    test('自動判定：起日前一天、結束日後一天可配對；前後兩天不配對', () async {
+      for (final (id, at, expected) in [
+        ('before2', DateTime(2026, 11, 29, 23, 59), null),
+        ('after2', DateTime(2026, 12, 5, 0, 1), null),
+        ('before1', DateTime(2026, 11, 30, 20), 's0'),
+        ('after1', DateTime(2026, 12, 4, 8), 's1'),
+      ]) {
+        // after1 在 s1 附近；before1 在 s0 附近
+        final m = marker(id, at, dLat: id == 'after1' ? 0.0005 : 0);
+        await markerRepo.insertMarker(m);
+        final r = await coordinator().onMarkerCreated(m);
+        expect(r?.stop.id, expected, reason: id);
+        if (r != null) expect(r.sameDay, isFalse, reason: '寬限日不算同日');
+      }
+      // 寬限日補記：arrived_at 為標記本身日期的 00:00
+      expect(DateTime.parse((await stopRow('s0'))['arrived_at']! as String),
+          DateTime(2026, 11, 30));
+    });
+
+    test('重新比對：預覽包含前後一天的標記，不含前後兩天', () async {
+      await markerRepo.insertMarker(marker('before2', DateTime(2026, 11, 29, 12)));
+      await markerRepo.insertMarker(marker('before1', DateTime(2026, 11, 30, 12)));
+      await markerRepo.insertMarker(
+          marker('after1', DateTime(2026, 12, 4, 12), dLat: 0.0005));
+      await markerRepo.insertMarker(
+          marker('after2', DateTime(2026, 12, 5, 12), dLat: 0.0005));
+      final preview = await coordinator().previewRematch('t');
+      expect([for (final m in preview) '${m.marker.id}→${m.stop.id}'],
+          ['before1→s0', 'after1→s1']);
+      expect(preview.every((m) => !m.sameDay), isTrue);
+    });
+
+    test('寬限日標記與 12/01 的標記競爭 s0：12/01 的拿到 s0，前一天的配到 s1', () async {
+      // 同一點 s0（Day 0 = 12/01）：前一天的標記較早，但寬限日只當備援
+      await markerRepo.insertMarker(marker('grace', DateTime(2026, 11, 30, 12)));
+      await markerRepo.insertMarker(marker('sameday', DateTime(2026, 12, 1, 12)));
+      final preview = await coordinator().previewRematch('t');
+      expect([for (final m in preview) '${m.marker.id}→${m.stop.id}'],
+          ['sameday→s0', 'grace→s1'], reason: '第一輪在前，第二輪在後');
+      expect(preview[0].viaGrace, isFalse);
+      expect(preview[1].viaGrace, isTrue);
+      expect(preview[1].sameDay, isFalse);
+    });
+
+    test('同上但 s1 超出判定距離 → 前一天的標記配不到', () async {
+      await PreferencesService.instance.setArrivalThresholdMeters(50); // s1 約 55 公尺
+      await markerRepo.insertMarker(marker('grace', DateTime(2026, 11, 30, 12)));
+      await markerRepo.insertMarker(marker('sameday', DateTime(2026, 12, 1, 12)));
+      final preview = await coordinator().previewRematch('t');
+      expect([for (final m in preview) '${m.marker.id}→${m.stop.id}'],
+          ['sameday→s0']);
+    });
+
+    test('套用時寬限項目照常寫入（arrived_at 為標記日期 00:00）', () async {
+      await markerRepo.insertMarker(marker('grace', DateTime(2026, 11, 30, 12)));
+      final preview = await coordinator().previewRematch('t');
+      expect(preview.single.viaGrace, isTrue);
+      expect(await coordinator().applyRematch(preview), 1);
+      final s0 = await stopRow('s0');
+      expect(s0['marker_id'], 'grace');
+      expect(DateTime.parse(s0['arrived_at']! as String), DateTime(2026, 11, 30));
+    });
   });
 
   test('重新比對：旅程為 done 時沒有任何配對', () async {

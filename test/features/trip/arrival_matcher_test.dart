@@ -103,9 +103,204 @@ void main() {
           isNotNull);
     });
 
-    test('開始前一天、結束後一天 → 不配對', () {
-      expect(match(_marker('a', DateTime(2026, 11, 30, 23, 59)), trips), isNull);
-      expect(match(_marker('b', DateTime(2026, 12, 4)), trips), isNull);
+    test('起日前一天（寬限）→ 可配對，但不算同日', () {
+      for (final at in [
+        DateTime(2026, 11, 30, 0, 0),
+        DateTime(2026, 11, 30, 23, 59),
+      ]) {
+        final r = match(_marker('a', at), trips);
+        expect(r?.stop.id, 's', reason: '$at');
+        expect(r!.sameDay, isFalse, reason: '寬限日沒有對應的 Day');
+      }
+    });
+
+    test('結束日後一天（寬限）→ 可配對，但不算同日', () {
+      final r = match(_marker('b', DateTime(2026, 12, 4, 23, 59)), trips);
+      expect(r?.stop.id, 's');
+      expect(r!.sameDay, isFalse);
+    });
+
+    test('起日前兩天、結束日後兩天 → 不配對', () {
+      expect(match(_marker('a', DateTime(2026, 11, 29, 23, 59)), trips), isNull);
+      expect(match(_marker('b', DateTime(2026, 12, 5, 0, 0)), trips), isNull);
+    });
+
+    test('寬限日不影響同日優先：迄日後一天的標記選距離較近者，而非最後一天的地點', () {
+      final t3 = _trip('t3');
+      final r = match(_marker('m', DateTime(2026, 12, 4, 9)), [
+        _c(t3, [
+          _stop('last-day-far', 't3', day: 2, dLat: 0.0008),
+          _stop('day0-near', 't3', day: 0, dLat: 0.0001),
+        ]),
+      ]);
+      expect(r?.stop.id, 'day0-near');
+      expect(r!.sameDay, isFalse);
+    });
+
+    test('起日當天的標記：Day 0 的地點仍以同日優先', () {
+      final t3 = _trip('t3');
+      final r = match(_marker('m', DateTime(2026, 12, 1, 9)), [
+        _c(t3, [
+          _stop('day0-far', 't3', day: 0, dLat: 0.0008),
+          _stop('day1-near', 't3', day: 1),
+        ]),
+      ]);
+      expect(r?.stop.id, 'day0-far');
+      expect(r!.sameDay, isTrue);
+    });
+  });
+
+  group('單一標記（自動判定）與寬限', () {
+    test('寬限日配上的結果標記 viaGrace，且不算同日', () {
+      final r = match(_marker('m', DateTime(2026, 11, 30, 9)),
+          [_c(_trip('t'), [_stop('s', 't')])]);
+      expect(r!.viaGrace, isTrue);
+      expect(r.sameDay, isFalse);
+      final inRange = match(_marker('m', day0), [_c(_trip('t'), [_stop('s', 't')])]);
+      expect(inRange!.viaGrace, isFalse);
+    });
+
+    test('相鄰兩趟旅程：期間內的旅程優先，不會被另一趟的寬限日搶走（即使較近）', () {
+      // A：12/01~12/03；B：12/04~12/06。標記 12/04 在 B 期間內、在 A 的寬限日
+      final a = _trip('A');
+      final b = _trip('B', start: DateTime(2026, 12, 4), end: DateTime(2026, 12, 6));
+      final r = match(_marker('m', DateTime(2026, 12, 4, 10)), [
+        _c(a, [_stop('a-near', 'A', day: 2)]), // 0 公尺
+        _c(b, [_stop('b-far', 'B', day: 2, dLat: 0.001)]), // 約 111 公尺、不同日
+      ]);
+      expect(r?.stop.id, 'b-far');
+      expect(r!.viaGrace, isFalse);
+    });
+  });
+
+  group('planArrivalMatches 兩輪配對（寬限日只當備援）', () {
+    final t = _trip('t'); // 12/01 ~ 12/03
+
+    List<String> pairs(List<ArrivalMatch> r) =>
+        [for (final m in r) '${m.marker.id}→${m.stop.id}${m.viaGrace ? '*' : ''}'];
+
+    test('前一天的標記較早，但期間內 12/01 的標記先拿到地點', () {
+      final r = planArrivalMatches(
+        markers: [
+          _marker('grace', DateTime(2026, 11, 30, 12)),
+          _marker('sameday', DateTime(2026, 12, 1, 12)),
+        ],
+        candidateTrips: [
+          _c(t, [_stop('s0', 't'), _stop('s1', 't', day: 1, dLat: 0.0005)])
+        ],
+        thresholdMeters: 150,
+      );
+      expect(pairs(r), ['sameday→s0', 'grace→s1*']);
+    });
+
+    test('a. 第一輪已配走全部地點 → 寬限日標記不配對', () {
+      final r = planArrivalMatches(
+        markers: [
+          _marker('g-before', DateTime(2026, 11, 30, 8)),
+          _marker('x', DateTime(2026, 12, 1, 9)),
+          _marker('y', DateTime(2026, 12, 2, 9)),
+          _marker('g-after', DateTime(2026, 12, 4, 8)),
+        ],
+        candidateTrips: [
+          _c(t, [_stop('s0', 't'), _stop('s1', 't', day: 1)])
+        ],
+        thresholdMeters: 150,
+      );
+      expect(pairs(r), ['x→s0', 'y→s1']);
+    });
+
+    test('b. 只有寬限日標記、沒有旅程期間標記 → 仍能配對', () {
+      final r = planArrivalMatches(
+        markers: [
+          _marker('g-after', DateTime(2026, 12, 4, 8), dLat: 0.0005),
+          _marker('g-before', DateTime(2026, 11, 30, 8)),
+        ],
+        candidateTrips: [
+          _c(t, [_stop('s0', 't'), _stop('s1', 't', day: 2, dLat: 0.0005)])
+        ],
+        thresholdMeters: 150,
+      );
+      // 依日期由早到晚：g-before 先選最近的 s0，g-after 再選 s1
+      expect(pairs(r), ['g-before→s0*', 'g-after→s1*']);
+      expect(r.every((m) => !m.sameDay), isTrue);
+    });
+
+    test('第二輪：同日期的寬限標記之間依距離、sort_order 選地點', () {
+      final r = planArrivalMatches(
+        markers: [_marker('g', DateTime(2026, 11, 30, 8))],
+        candidateTrips: [
+          _c(t, [
+            _stop('far', 't', dLat: 0.0008, order: 0),
+            _stop('near-2', 't', dLat: 0.0002, order: 2),
+            _stop('near-1', 't', dLat: 0.0002, order: 1),
+          ])
+        ],
+        thresholdMeters: 150,
+      );
+      expect(pairs(r), ['g→near-1*']);
+    });
+
+    test('d. 兩輪之間標記不重複使用、地點不重複配對', () {
+      final r = planArrivalMatches(
+        markers: [
+          _marker('g1', DateTime(2026, 11, 30, 8)),
+          _marker('g2', DateTime(2026, 11, 30, 9)),
+          _marker('x', DateTime(2026, 12, 1, 9)),
+          _marker('x', DateTime(2026, 12, 1, 9)), // 同一標記重複傳入
+          _marker('g3', DateTime(2026, 12, 4, 9)),
+        ],
+        candidateTrips: [
+          _c(t, [_stop('a', 't'), _stop('b', 't', dLat: 0.0003)])
+        ],
+        thresholdMeters: 150,
+        boundMarkerIds: {'g2'}, // 已綁定其他地點
+      );
+      expect(pairs(r), ['x→a', 'g1→b*']);
+      final markerIds = [for (final m in r) m.marker.id];
+      final stopIds = [for (final m in r) m.stop.id];
+      expect(markerIds.toSet().length, markerIds.length);
+      expect(stopIds.toSet().length, stopIds.length);
+    });
+
+    test('寬限日標記不會被第一輪處理（第一輪結果都不是 viaGrace）', () {
+      final r = planArrivalMatches(
+        markers: [
+          _marker('g', DateTime(2026, 11, 30, 8)),
+          _marker('x', DateTime(2026, 12, 3, 9)),
+        ],
+        candidateTrips: [
+          _c(t, [_stop('a', 't', day: 2), _stop('b', 't', day: 0)])
+        ],
+        thresholdMeters: 150,
+      );
+      expect(pairs(r), ['x→a', 'g→b*'], reason: '第一輪在前、第二輪在後');
+    });
+  });
+
+  group('mayBelongToTrip / isWithinTripDates', () {
+    final t = _trip('t'); // 12/01 ~ 12/03
+
+    test('寬限 1 天：11/30 ~ 12/04 為 true，11/29 與 12/05 為 false', () {
+      expect(mayBelongToTrip(t, DateTime(2026, 11, 29, 23, 59)), isFalse);
+      expect(mayBelongToTrip(t, DateTime(2026, 11, 30)), isTrue);
+      expect(mayBelongToTrip(t, DateTime(2026, 12, 2, 12)), isTrue);
+      expect(mayBelongToTrip(t, DateTime(2026, 12, 4, 23, 59)), isTrue);
+      expect(mayBelongToTrip(t, DateTime(2026, 12, 5)), isFalse);
+    });
+
+    test('不寬限時仍為嚴格的起訖日', () {
+      expect(isWithinTripDates(t, DateTime(2026, 11, 30)), isFalse);
+      expect(isWithinTripDates(t, DateTime(2026, 12, 4)), isFalse);
+      expect(isWithinTripDates(t, DateTime(2026, 12, 1)), isTrue);
+      expect(isWithinTripDates(t, DateTime(2026, 12, 3, 23, 59)), isTrue);
+    });
+
+    test('跨月、跨年也正確', () {
+      final ny = _trip('ny',
+          start: DateTime(2027, 1, 1), end: DateTime(2027, 1, 2));
+      expect(mayBelongToTrip(ny, DateTime(2026, 12, 31, 22)), isTrue);
+      expect(mayBelongToTrip(ny, DateTime(2026, 12, 30, 22)), isFalse);
+      expect(mayBelongToTrip(ny, DateTime(2027, 1, 3, 1)), isTrue);
     });
   });
 
@@ -247,6 +442,7 @@ void main() {
         markers: [
           _marker('bound', day0),
           _marker('outside', DateTime(2027, 1, 1)),
+          _marker('grace-too-far', DateTime(2026, 12, 5)), // 迄日後兩天
           _marker('ok', day1),
         ],
         candidateTrips: trips,

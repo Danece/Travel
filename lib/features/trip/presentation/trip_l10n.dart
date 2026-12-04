@@ -108,6 +108,7 @@ extension TripL10n on AppLocalizations {
       isEn ? 'Marked $n stops as arrived' : '已將 $n 個地點設為已到達';
   String get rematchFailed => isEn ? 'Re-match failed' : '重新比對失敗';
   String rematchDistance(int meters) => isEn ? '$meters m' : '$meters 公尺';
+  String get rematchGraceTag => isEn ? ' (grace day)' : '（寬限日）';
 
   // ── 設定頁：旅程 ────────────────────────────────────────────────────────
   String get settingsTripSection => isEn ? 'Trips' : '旅程';

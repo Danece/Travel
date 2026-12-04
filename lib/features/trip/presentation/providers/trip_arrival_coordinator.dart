@@ -65,7 +65,7 @@ class TripArrivalCoordinator {
       if (!settings.enabled) return null;
 
       final candidates =
-          await _loadCandidates((t) => isWithinTripDates(t, marker.createdAt));
+          await _loadCandidates((t) => mayBelongToTrip(t, marker.createdAt));
       if (candidates.isEmpty) return null;
 
       final match = findArrivalMatch(
@@ -140,7 +140,7 @@ class TripArrivalCoordinator {
     }
   }
 
-  /// 「重新比對標記」預覽：讀取旅程起訖日內的全部標記（唯讀），
+  /// 「重新比對標記」預覽：讀取旅程起訖日（前後各寬限 1 天）內的全部標記（唯讀），
   /// 依日期由早到晚逐一配對此旅程的地點。不寫入任何資料。
   /// 旅程狀態為 done 時不比對（回傳空清單）。
   Future<List<ArrivalMatch>> previewRematch(String tripId) async {
@@ -149,7 +149,7 @@ class TripArrivalCoordinator {
     if (trip == null || !isArrivalTrackingTrip(trip)) return const [];
 
     final markers = (await _ref.read(arrivalMarkerReaderProvider)())
-        .where((m) => isWithinTripDates(trip, m.createdAt))
+        .where((m) => mayBelongToTrip(trip, m.createdAt))
         .toList();
     if (markers.isEmpty) return const [];
 

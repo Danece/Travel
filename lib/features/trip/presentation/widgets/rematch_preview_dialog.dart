@@ -59,7 +59,9 @@ class _RematchPreviewDialogState extends State<_RematchPreviewDialog> {
                 subtitle: Text(
                   // 標記時間：只有日期時「3/15」，有時間時「3/15 14:05」
                   '${formatArrivalTime(m.marker.createdAt)}・'
-                  '${l10n.rematchDistance(m.distanceMeters.round())}',
+                  '${l10n.rematchDistance(m.distanceMeters.round())}'
+                  // 第二輪靠寬限日配上的項目加註，使用者可自行取消勾選
+                  '${m.viaGrace ? l10n.rematchGraceTag : ''}',
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
