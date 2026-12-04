@@ -208,12 +208,14 @@ class _MapPageState extends ConsumerState<MapPage> {
   /// 建立單一 Marker（含自訂標籤圖示），並關聯至原生 ClusterManager。
   /// 一般 / 選取樣式由 [_tapMachine] 決定；anchor 固定。
   Future<Marker> _buildSingleMarker(MarkerEntity entity) async {
-    final icon = await _icons.iconFor(entity,
-        selected: _tapMachine.isSelected(entity.id));
+    final selected = _tapMachine.isSelected(entity.id);
+    final icon = await _icons.iconFor(entity, selected: selected);
     return Marker(
       markerId: MarkerId(entity.id),
       position: LatLng(entity.latitude, entity.longitude),
       icon: icon,
+      // 選取中的標記在最上層（重新整理標記後也維持）
+      zIndexInt: markerZIndex(selected: selected),
       anchor: kMapMarkerAnchor,
       clusterManagerId: _clusterManagerId,
       // 自行處理點擊：避免原生預設「把鏡頭移到標記中心」，

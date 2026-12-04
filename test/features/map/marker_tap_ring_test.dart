@@ -233,6 +233,20 @@ void main() {
       expect(back['a']!.icon, normal);
     });
 
+    test('選取中的標記在最上層（zIndex 高於其他標記），還原後回到一般層級', () {
+      final before = markers();
+      final after = applyMarkerSelection(before, {'b': true}, iconOf: iconOf);
+      expect(after['b']!.zIndexInt, greaterThan(after['a']!.zIndexInt));
+      expect(after['b']!.zIndexInt, greaterThan(after['c']!.zIndexInt));
+
+      // 換選 c：b 回到一般層級、c 成為最上層（同一次更新）
+      final next =
+          applyMarkerSelection(after, {'b': false, 'c': true}, iconOf: iconOf);
+      expect(next['b']!.zIndexInt, markerZIndex(selected: false));
+      expect(next['c']!.zIndexInt, markerZIndex(selected: true));
+      expect(next['c']!.zIndexInt, greaterThan(next['a']!.zIndexInt));
+    });
+
     test('空 patch 回傳同一個 Map；不存在的 id 略過', () {
       final before = markers();
       expect(

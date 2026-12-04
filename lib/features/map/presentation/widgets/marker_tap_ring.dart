@@ -159,10 +159,17 @@ Map<String, Marker> applyMarkerSelection(
   patch.forEach((id, selected) {
     final marker = next[id];
     if (marker == null) return; // 已被篩選掉或刪除
-    next[id] = marker.copyWith(iconParam: iconOf(id, selected: selected));
+    next[id] = marker.copyWith(
+      iconParam: iconOf(id, selected: selected),
+      // 選取中的標記疊在最上層，不被附近的標記遮住；還原時回到一般層級
+      zIndexIntParam: markerZIndex(selected: selected),
+    );
   });
   return next;
 }
+
+/// 標記的繪製層級：選取中 = 1（最上層），一般 = 0
+int markerZIndex({required bool selected}) => selected ? 1 : 0;
 
 // ── 覆蓋層 ────────────────────────────────────────────────────────────────────
 
