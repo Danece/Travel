@@ -46,6 +46,13 @@ Offset? screenCoordinateToLogical(
   return Offset(coordinate.x / ratio, coordinate.y / ratio);
 }
 
+/// 標記錨點（尖端）是否已在地圖正中央（[tolerance] 邏輯像素內）。
+///
+/// 點擊標記時會把鏡頭移到標記上；已在中央時不移動鏡頭、直接播放光環，
+/// 否則等鏡頭移動結束（onCameraIdle）後才在新位置播放。
+bool isAtMapCenter(Offset anchor, Size mapSize, {double tolerance = 2}) =>
+    (anchor - mapSize.center(Offset.zero)).distance <= tolerance;
+
 /// 光環的幾何：圓心（圖釘中心）與起始半徑（圖釘邊緣外一點）
 @immutable
 class MarkerRingGeometry {

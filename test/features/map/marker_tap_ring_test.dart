@@ -64,6 +64,18 @@ void main() {
     });
   });
 
+  group('isAtMapCenter（點擊後是否需要移動鏡頭）', () {
+    const map = Size(400, 700);
+    test('正中央（容差 2dp 內）→ 不移動鏡頭、直接播光環', () {
+      expect(isAtMapCenter(const Offset(200, 350), map), isTrue);
+      expect(isAtMapCenter(const Offset(201.5, 349), map), isTrue);
+    });
+    test('偏離中央 → 先移動鏡頭，停止後再播光環', () {
+      expect(isAtMapCenter(const Offset(205, 350), map), isFalse);
+      expect(isAtMapCenter(const Offset(30, 600), map), isFalse);
+    });
+  });
+
   group('ringGeometryForAnchor', () {
     test('圓心 = 尖端往上（尾端 + 圖釘半徑）× 1.3；起始半徑在選取圖釘之外', () {
       final g = ringGeometryForAnchor(const Offset(200, 400));

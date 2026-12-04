@@ -68,6 +68,12 @@ class _MapPageState extends ConsumerState<MapPage> {
   final _ringRequest = ValueNotifier<MarkerRingRequest?>(null);
   int _ringToken = 0;
 
+  // 點擊後鏡頭正移到這個標記上，等 onCameraIdle 再播光環
+  String? _ringPendingId;
+
+  // 取得地圖的實際大小（判斷標記是否已在畫面中央）
+  final _mapKey = GlobalKey();
+
   // ── 選取標記（底部資訊卡）──────────────────────────────────────────────────
   MarkerEntity? _selectedMarker;
   MarkerEntity? _lastSelectedMarker; // 保留以讓滑出動畫可顯示內容
@@ -218,8 +224,8 @@ class _MapPageState extends ConsumerState<MapPage> {
       zIndexInt: markerZIndex(selected: selected),
       anchor: kMapMarkerAnchor,
       clusterManagerId: _clusterManagerId,
-      // 自行處理點擊：避免原生預設「把鏡頭移到標記中心」，
-      // 鏡頭移動會讓光環的位置失準而立刻被中斷
+      // 自行處理點擊：鏡頭由 _onMarkerTap 移到標記上（置中），
+      // 才能掌握移動結束的時機，在正確位置播放光環
       consumeTapEvents: true,
       onTap: () => _onMarkerTap(entity),
     );
@@ -307,28 +313,58 @@ class _MapPageState extends ConsumerState<MapPage> {
     final anchor = await _anchorPointFor(entity);
     if (!mounted || token != _selectToken) return; // 期間又點了別的標記
 
-    final result = _tapMachine.tap(entity.id, canAnimate: anchor != null);
+    // 標記已在畫面正中央 → 直接播光環；否則先把鏡頭移到標記上，
+    // 移動結束（onCameraIdle）後才在新位置播放，光環不會跟著鏡頭漂移
+    final mapBox = _mapKey.currentContext?.findRenderObject() as RenderBox?;
+    final centered = anchor != null &&
+        mapBox != null &&
+        mapBox.hasSize &&
+        isAtMapCenter(anchor, mapBox.size);
+
+    final result = _tapMachine.tap(entity.id, canAnimate: centered);
+    _ringPendingId = centered ? null : entity.id;
     _applyTapResult(
       result,
       updateCard: true,
       card: entity,
-      ring: result.startRing && anchor != null
-          ? MarkerRingRequest(
-              token: ++_ringToken,
-              geometry: ringGeometryForAnchor(anchor),
-              // 光環與選取中的標記同色（橙色）
-              color: markerPinColor(entity, selected: true),
-            )
-          : null,
+      ring: result.startRing ? _ringRequestFor(entity, anchor!) : null,
     );
+    if (!centered) {
+      // 只平移、不改縮放：選中的標記移到畫面中央
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLng(LatLng(entity.latitude, entity.longitude)),
+      );
+    }
   }
+
+  MarkerRingRequest _ringRequestFor(MarkerEntity entity, Offset anchor) =>
+      MarkerRingRequest(
+        token: ++_ringToken,
+        geometry: ringGeometryForAnchor(anchor),
+        // 光環與選取中的標記同色（橙色）
+        color: markerPinColor(entity, selected: true),
+      );
 
   /// 使用者開始拖曳或縮放地圖：光環位置會失準，立即移除（不需更新原生標記）
   void _onCameraMoveStarted() {
     if (_ringRequest.value != null) _ringRequest.value = null;
   }
 
+  /// 鏡頭停止：若剛點擊的標記正等著播光環（鏡頭移到它上面之後），在目前位置播放
+  Future<void> _onCameraIdle() async {
+    final id = _ringPendingId;
+    if (id == null) return;
+    _ringPendingId = null;
+    final entity = _entityById(id);
+    if (entity == null || _tapMachine.selectedId != id) return;
+    final anchor = await _anchorPointFor(entity);
+    // 取座標期間又點了別的標記或取消選取：不播
+    if (!mounted || anchor == null || _tapMachine.selectedId != id) return;
+    _ringRequest.value = _ringRequestFor(entity, anchor);
+  }
+
   void _dismissMarkerCard() {
+    _ringPendingId = null; // 鏡頭移動中取消選取：移動結束後不播光環
     if (_tapMachine.selectedId == null && _selectedMarker == null) return;
     ++_selectToken; // 取消尚在準備中的點擊
     _applyTapResult(_tapMachine.clear(), updateCard: true, card: null);
@@ -486,6 +522,7 @@ class _MapPageState extends ConsumerState<MapPage> {
       body: Stack(
         children: [
           GoogleMap(
+            key: _mapKey,
             initialCameraPosition: _initCamera,
             mapType: MapType.normal,
             myLocationEnabled: _locationEnabled,
@@ -495,8 +532,10 @@ class _MapPageState extends ConsumerState<MapPage> {
             markers: _markerMap.values.toSet(),
             onMapCreated: _onMapCreated,
             onTap: (_) => _dismissMarkerCard(),
-            // 拖曳 / 縮放開始：立即結束跳動（含叢集點擊後的縮放展開）
+            // 拖曳 / 縮放開始：立即移除光環（含叢集點擊後的縮放展開）
             onCameraMoveStarted: _onCameraMoveStarted,
+            // 點擊標記後鏡頭移到標記上，停止時播放光環
+            onCameraIdle: _onCameraIdle,
           ),
 
           // 標記跳動覆蓋層：與 GoogleMap 同一個座標系（同一個 Stack、左上角對齊）；
