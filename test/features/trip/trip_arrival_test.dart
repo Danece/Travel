@@ -361,6 +361,61 @@ void main() {
     });
   });
 
+  // ── 自動判定帶動旅程狀態（規劃中 → 進行中）──────────────────────────────
+
+  group('f. 自動判定帶動狀態切換與撤銷復原', () {
+    late MarkerEntity m;
+
+    setUp(() async {
+      m = marker('m1', DateTime(2026, 12, 2, 9), dLat: 0.0005);
+      await markerRepo.insertMarker(m);
+    });
+
+    Future<TripStatus> tripStatus() async =>
+        (await repo.getTripById('t'))!.status;
+
+    test('旅程為規劃中 → 改為進行中並標記 tripStarted；撤銷時一併復原', () async {
+      expect(await tripStatus(), TripStatus.planning);
+      final match = (await coordinator().onMarkerCreated(m))!;
+      expect(match.tripStarted, isTrue);
+      expect(await tripStatus(), TripStatus.ongoing);
+
+      expect(await coordinator().undo(match), isTrue);
+      expect(await tripStatus(), TripStatus.planning);
+      expect((await stopRow('s1'))['status'], 'pending');
+    });
+
+    test('旅程已是進行中 → 不切換、tripStarted 為 false；撤銷不動旅程', () async {
+      final trip = (await repo.getTripById('t'))!;
+      await repo.updateTrip(trip.copyWith(status: TripStatus.ongoing));
+      final match = (await coordinator().onMarkerCreated(m))!;
+      expect(match.tripStarted, isFalse);
+      await coordinator().undo(match);
+      expect(await tripStatus(), TripStatus.ongoing);
+    });
+
+    test('撤銷前使用者已把旅程改為已完成 → 撤銷只還原地點，不覆蓋旅程狀態', () async {
+      final match = (await coordinator().onMarkerCreated(m))!;
+      final trip = (await repo.getTripById('t'))!;
+      await repo.updateTrip(trip.copyWith(status: TripStatus.done));
+      expect(await coordinator().undo(match), isTrue);
+      expect(await tripStatus(), TripStatus.done);
+    });
+
+    test('地點已被手動改過（撤銷無效）→ 旅程狀態也不復原', () async {
+      final match = (await coordinator().onMarkerCreated(m))!;
+      await repo.setStopStatus('s1', StopStatus.skipped);
+      expect(await coordinator().undo(match), isFalse);
+      expect(await tripStatus(), TripStatus.ongoing);
+    });
+
+    test('重新比對不會自動切換旅程狀態', () async {
+      final preview = await coordinator().previewRematch('t');
+      await coordinator().applyRematch(preview);
+      expect(await tripStatus(), TripStatus.planning);
+    });
+  });
+
   // ── e. coordinator 例外 ─────────────────────────────────────────────────
 
   test('e. coordinator 發生例外時，標記仍成功儲存', () async {

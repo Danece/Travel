@@ -163,6 +163,69 @@ extension TripL10n on AppLocalizations {
         ExpenseCategory.other => isEn ? 'Other' : '其他',
       };
 
+  // ── 旅程狀態提示 ────────────────────────────────────────────────────────
+  String tripPromptStart(String name) => isEn
+      ? '"$name" starts today. Switch it to ongoing?'
+      : '「$name」今天開始，要切換為進行中嗎？';
+  String tripPromptFinish(String name) => isEn
+      ? '"$name" has ended. View the summary and mark it as done?'
+      : '「$name」已結束，要查看總結並標記為已完成嗎？';
+  String get tripPromptSwitch => isEn ? 'Switch' : '切換';
+  String get tripPromptViewSummary => isEn ? 'View summary' : '查看總結';
+  String get tripPromptLater => isEn ? 'Later' : '稍後';
+  String get tripPromptNever =>
+      isEn ? 'Don\'t remind for this trip' : '不再提醒此旅程';
+  String arrivalTripStarted(String tripName) => isEn
+      ? ' and set "$tripName" to ongoing'
+      : '，並將「$tripName」設為進行中';
+
+  // ── 旅後總結 ────────────────────────────────────────────────────────────
+  String get summaryMenu => isEn ? 'View summary' : '查看總結';
+  String get summaryTitle => isEn ? 'Trip summary' : '旅程總結';
+  String get summaryCompletion => isEn ? 'Completion' : '達成率';
+  String summaryCompletionDetail(int arrived, int denominator) => isEn
+      ? '$arrived of $denominator stops visited'
+      : '已到達 $arrived / $denominator 個地點';
+  String get summaryExcludeSkipped =>
+      isEn ? 'Exclude skipped stops' : '略過的地點不計入';
+  String get summaryNoStops => isEn ? 'No stops planned yet' : '尚未安排地點';
+  String get summaryAllSkipped => isEn
+      ? 'All stops were skipped, so there is nothing to count'
+      : '所有地點都已略過，沒有可計算的地點';
+  String summaryStatusCounts(int arrived, int pending, int skipped) => isEn
+      ? 'Arrived $arrived · To visit $pending · Skipped $skipped'
+      : '已到達 $arrived・待前往 $pending・略過 $skipped';
+  String get summaryExpenses => isEn ? 'Expenses' : '花費';
+  String get summaryNoExpenses =>
+      isEn ? 'No expenses recorded' : '這趟旅程沒有記錄花費';
+  String summaryBudgetLeft(String money) =>
+      isEn ? 'Under budget by $money' : '預算剩餘 $money';
+  String summaryBudgetOver(String money) =>
+      isEn ? 'Over budget by $money' : '超出預算 $money';
+  String get summaryNoBudget => isEn ? 'No budget set' : '未設定預算';
+  String get summaryCategoryShare => isEn ? 'By category' : '分類占比';
+  String get summaryDailyExpenses => isEn ? 'Daily spending' : '每日花費';
+  String summaryAveragePerDay(String money, int days) => isEn
+      ? 'Average $money per day ($days days)'
+      : '平均每日 $money（共 $days 天）';
+  String get summaryNoTripDays =>
+      isEn ? 'Trip dates not set, no daily average' : '旅程日期未設定，無法計算平均每日';
+  String get summaryUnachieved => isEn ? 'Not visited' : '未達成的地點';
+  String get summaryAllAchieved =>
+      isEn ? 'Every stop was visited!' : '所有地點都已到達！';
+  String get summaryUnplanned => isEn ? 'Unplanned visits' : '計畫外到訪';
+  String summaryUnplannedCount(int n) => isEn
+      ? '$n markers during the trip are not linked to any stop'
+      : '旅程期間有 $n 個標記沒有對應任何地點';
+  String get summaryNoUnplanned => isEn
+      ? 'No unplanned visits during the trip'
+      : '旅程期間沒有計畫外的到訪';
+  String get summaryDailyArrivals => isEn ? 'Arrivals by day' : '每日到達';
+  String summaryDayArrivals(int arrived, int planned) => planned == 0
+      ? (isEn ? 'No stops' : '沒有地點')
+      : (isEn ? '$arrived / $planned arrived' : '已到達 $arrived / $planned');
+  String get summaryLoadFailed => isEn ? 'Failed to load' : '載入失敗';
+
   // ── 設定頁：旅程 ────────────────────────────────────────────────────────
   String get settingsTripSection => isEn ? 'Trips' : '旅程';
   String get settingsAutoArrival =>

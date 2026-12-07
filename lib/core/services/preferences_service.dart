@@ -15,6 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 //   db_country_migration_v5_summary → String（v5 國家名稱遷移摘要 JSON；首頁顯示後清除）
 //   trip_auto_arrival_enabled    → bool（新增標記時自動判定到達；預設 true）
 //   trip_arrival_threshold_meters → int（判定距離 50/100/150/300/500；預設 150）
+//   trip_status_prompt_dismissed_ids → List<String>（已選「不再提醒」的旅程 id）
+//   startup_dialog_last_shown    → String（上次啟動顯示的對話框種類，佇列輪替用）
 
 class PreferencesService {
   PreferencesService._();
@@ -33,6 +35,8 @@ class PreferencesService {
   static const _keyCountryMigrationSummary = 'db_country_migration_v5_summary';
   static const _keyAutoArrivalEnabled = 'trip_auto_arrival_enabled';
   static const _keyArrivalThreshold = 'trip_arrival_threshold_meters';
+  static const _keyTripPromptDismissed = 'trip_status_prompt_dismissed_ids';
+  static const _keyLastStartupDialog = 'startup_dialog_last_shown';
 
   // ── 取得快取的 SharedPreferences 實例 ─────────────────────────────────────
 
@@ -169,6 +173,39 @@ class PreferencesService {
 
   /// 判定距離預設值（公尺）
   static const defaultArrivalThreshold = 150;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 旅程狀態提示：「不再提醒此旅程」
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 已選「不再提醒」的旅程 id
+  Future<Set<String>> getTripPromptDismissedIds() async {
+    final prefs = await _prefs;
+    return (prefs.getStringList(_keyTripPromptDismissed) ?? const []).toSet();
+  }
+
+  /// 把旅程加入「不再提醒」
+  Future<void> addTripPromptDismissed(String tripId) async {
+    final prefs = await _prefs;
+    final ids = (prefs.getStringList(_keyTripPromptDismissed) ?? const [])
+        .toSet()
+      ..add(tripId);
+    await prefs.setStringList(_keyTripPromptDismissed, ids.toList()..sort());
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 啟動對話框佇列：上次啟動顯示的是哪一種（下次從它的下一種開始輪）
+  // ══════════════════════════════════════════════════════════════════════════
+
+  Future<String?> getLastStartupDialog() async {
+    final prefs = await _prefs;
+    return prefs.getString(_keyLastStartupDialog);
+  }
+
+  Future<void> setLastStartupDialog(String kind) async {
+    final prefs = await _prefs;
+    await prefs.setString(_keyLastStartupDialog, kind);
+  }
 
   /// 新增標記時是否自動判定到達；預設開啟
   Future<bool> getAutoArrivalEnabled() async {

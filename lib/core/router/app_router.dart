@@ -15,6 +15,7 @@ import '../../features/timeline/presentation/pages/timeline_page.dart';
 import '../../features/trip/presentation/pages/trip_detail_page.dart';
 import '../../features/trip/presentation/pages/trip_form_page.dart';
 import '../../features/trip/presentation/pages/trip_list_page.dart';
+import '../../features/trip/presentation/pages/trip_summary_page.dart';
 
 part 'app_router.g.dart';
 
@@ -88,6 +89,7 @@ GoRouter appRouter(AppRouterRef ref) {
       //   /trips/new       → 新增旅程（需排在 :id 之前，避免被當成 id）
       //   /trips/:id       → 旅程詳情
       //   /trips/:id/edit  → 編輯旅程
+      //   /trips/:id/summary → 旅後總結
       GoRoute(
         path: '/trips',
         builder: (_, __) => const TripListPage(),
@@ -102,6 +104,12 @@ GoRouter appRouter(AppRouterRef ref) {
                 path: 'edit',
                 builder: (_, state) =>
                     TripFormPage(tripId: state.pathParameters['id']!),
+              ),
+              // 旅後總結（數字皆即時計算，不另存）
+              GoRoute(
+                path: 'summary',
+                builder: (_, state) =>
+                    TripSummaryPage(tripId: state.pathParameters['id']!),
               ),
             ],
           ),

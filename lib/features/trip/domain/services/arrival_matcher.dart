@@ -38,7 +38,19 @@ class ArrivalMatch {
     required this.distanceMeters,
     required this.sameDay,
     this.viaGrace = false,
+    this.tripStarted = false,
   });
+
+  /// 標記為「自動判定時順帶把規劃中的旅程改為進行中」的副本
+  ArrivalMatch withTripStarted() => ArrivalMatch(
+        trip: trip,
+        stop: stop,
+        marker: marker,
+        distanceMeters: distanceMeters,
+        sameDay: sameDay,
+        viaGrace: viaGrace,
+        tripStarted: true,
+      );
 
   final TripEntity trip;
   final TripStopEntity stop;
@@ -52,6 +64,9 @@ class ArrivalMatch {
 
   /// 標記日期不在旅程起訖日內，是靠前後寬限日才配上的
   final bool viaGrace;
+
+  /// 自動判定成功時旅程仍為規劃中，已順帶改為進行中（撤銷時一併復原）
+  final bool tripStarted;
 }
 
 /// 只取日期（以 UTC 計算天數差，避免夏令時間造成少一天）

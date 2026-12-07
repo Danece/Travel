@@ -381,13 +381,31 @@ void main() {
       final markerId = rows!.single['id'];
       expect(repo.stops['today']!.status, StopStatus.arrived);
       expect(repo.stops['today']!.markerId, markerId);
-      expect(find.text('已將「地點 today」設為已到達（距離約 0 公尺）'), findsOneWidget);
+      // f. 旅程原為規劃中 → 順帶改為進行中，SnackBar 一併提示
+      expect(repo.trips['t']!.status, TripStatus.ongoing);
+      expect(find.text('已將「地點 today」設為已到達（距離約 0 公尺），並將「旅程 t」設為進行中'),
+          findsOneWidget);
 
       await tester.tap(find.text('撤銷'));
       await tester.pumpAndSettle();
       expect(repo.stops['today']!.status, StopStatus.pending);
       expect(repo.stops['today']!.markerId, isNull);
+      expect(repo.trips['t']!.status, TripStatus.planning, reason: '撤銷同時復原旅程狀態');
       expect(find.text('已撤銷到達判定'), findsOneWidget);
+    });
+
+    testWidgets('旅程已是進行中：只提示到達，不提旅程狀態', (tester) async {
+      repo.trips['t'] = repo.trips['t']!.copyWith(status: TripStatus.ongoing);
+      await pumpCreate(tester, repo);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('儲存').first);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('已將「地點 today」設為已到達（距離約 0 公尺）'), findsOneWidget);
+      await tester.tap(find.text('撤銷'));
+      await tester.pumpAndSettle();
+      expect(repo.trips['t']!.status, TripStatus.ongoing, reason: '原本就是進行中，不動');
     });
 
     testWidgets('儲存失敗時不判定（不呼叫 onMarkerSaved）', (tester) async {

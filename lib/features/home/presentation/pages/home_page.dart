@@ -11,6 +11,8 @@ import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../trip/presentation/trip_l10n.dart';
 import '../../../trip/presentation/widgets/home_expense_shortcut.dart';
+import '../../../trip/presentation/widgets/trip_status_prompt.dart';
+import '../startup_dialog_queue.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
@@ -109,32 +111,38 @@ class AppShell extends StatelessWidget {
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
-  /// 僅供測試使用：重置 once-per-session 旗標，讓每個測試案例都能獨立驗證提醒邏輯
+  /// 僅供測試使用：重置 once-per-session 旗標，模擬「重新啟動 App」，
+  /// 讓每個測試案例都能獨立驗證啟動對話框
   @visibleForTesting
-  static void resetBackupReminderForTesting() {
-    _HomePageState._backupReminderShownThisSession = false;
+  static void resetStartupDialogsForTesting() {
+    _HomePageState._startupDialogsHandledThisSession = false;
   }
+
+  /// 僅供測試使用：狀態提示的「今天」（null 表示使用目前時間）
+  @visibleForTesting
+  static DateTime Function()? clockForTesting;
 
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
-  /// 整個 App 執行期間只提醒一次，避免分頁切換回首頁時重複彈出
-  static bool _backupReminderShownThisSession = false;
+  /// 整個 App 執行期間只處理一次啟動對話框，避免分頁切換回首頁時重複彈出
+  static bool _startupDialogsHandledThisSession = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance
-        .addPostFrameCallback((_) => _maybeShowBackupReminder());
+        .addPostFrameCallback((_) => _runStartupDialogs());
   }
 
-  /// 若有尚未備份的新增/修改資料，提醒使用者手動備份。
-  /// 在此之前先顯示（若有）v5 國家名稱整合摘要。
-  Future<void> _maybeShowBackupReminder() async {
-    if (_backupReminderShownThisSession || !mounted) return;
-    _backupReminderShownThisSession = true;
+  /// 啟動對話框佇列：每次啟動最多顯示一個。
+  /// 優先順序：國家整合摘要 → 旅程狀態提示 → 備份提醒；
+  /// 沒輪到的下次啟動再處理（見 runStartupDialogQueue）。
+  Future<void> _runStartupDialogs() async {
+    if (_startupDialogsHandledThisSession || !mounted) return;
+    _startupDialogsHandledThisSession = true;
 
     // 等資料庫開啟完成：升級（含 v5 國家遷移）與摘要寫入都在開啟時進行，
     // 先等它結束才讀得到摘要與最新的備份旗標
@@ -144,15 +152,30 @@ class _HomePageState extends ConsumerState<HomePage> {
       // 開啟失敗由各頁面自行顯示錯誤；這裡仍繼續檢查提醒
     }
     if (!mounted) return;
-    await maybeShowCountryMigrationSummary(context);
-    if (!mounted) return;
 
+    await runStartupDialogQueue([
+      StartupDialogEntry(StartupDialogKind.countryMigration,
+          () async => mounted && await maybeShowCountryMigrationSummary(context)),
+      StartupDialogEntry(
+          StartupDialogKind.tripStatus,
+          () async =>
+              mounted &&
+              await maybeShowTripStatusPrompt(context, ref,
+                  clock: HomePage.clockForTesting ?? DateTime.now)),
+      StartupDialogEntry(
+          StartupDialogKind.backupReminder, _tryShowBackupReminder),
+    ]);
+  }
+
+  /// 若有尚未備份的新增/修改資料，提醒使用者手動備份；回傳是否有顯示
+  Future<bool> _tryShowBackupReminder() async {
+    if (!mounted) return false;
     final hasChanges =
         await PreferencesService.instance.getHasUnbackedChanges();
-    if (!hasChanges || !mounted) return;
+    if (!hasChanges || !mounted) return false;
 
     final lastBackupAt = await PreferencesService.instance.getLastBackupAt();
-    if (!mounted) return;
+    if (!mounted) return false;
 
     final l10n = AppLocalizations.of(context);
     final content = lastBackupAt == null
@@ -181,6 +204,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
 
     if (goBackup == true && mounted) context.push('/backup');
+    return true;
   }
 
   void _showCountryBreakdown(

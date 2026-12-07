@@ -20,8 +20,10 @@ void showArrivalSnackBar(
     ..showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 8),
+        // 順帶把規劃中的旅程改為進行中時一併提示（撤銷也會復原旅程狀態）
         content: Text(l10n.arrivalAutoMarked(
-            match.stop.name, match.distanceMeters.round())),
+                match.stop.name, match.distanceMeters.round()) +
+            (match.tripStarted ? l10n.arrivalTripStarted(match.trip.name) : '')),
         action: SnackBarAction(
           label: l10n.arrivalUndo,
           onPressed: () async {

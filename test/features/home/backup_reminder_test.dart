@@ -16,6 +16,8 @@ import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 
+import '../trip/support/fake_trip_repository.dart';
+
 // HomePage 的對話框邏輯與 DB 無關；以 overrides 餵入固定資料，
 // 避免 sqflite_common_ffi 在測試環境下與 travelSummaryProvider／
 // markerNotifierProvider 同時併發查詢時發生鎖死。
@@ -31,6 +33,8 @@ Widget _wrapHome() {
       markerNotifierProvider.overrideWith(() => _FakeMarkerNotifier()),
       // 首頁「記一筆」捷徑會讀取旅程；以空清單取代
       tripListProvider.overrideWith((ref) async => []),
+      // 啟動時的旅程狀態提示會讀取旅程：以空的記憶體 repository 取代
+      tripRepositoryProvider.overrideWithValue(FakeTripRepository()),
     ],
     child: MaterialApp(
       locale: const Locale('zh', 'TW'),
@@ -58,7 +62,7 @@ void main() {
 
   setUp(() async {
     // 每個測試案例都應獨立驗證「首頁開啟時是否提醒」，重置 once-per-session 旗標
-    HomePage.resetBackupReminderForTesting();
+    HomePage.resetStartupDialogsForTesting();
 
     final db = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,

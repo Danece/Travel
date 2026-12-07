@@ -44,8 +44,8 @@ String countryMigrationDetails(
 }
 
 /// 有尚未顯示的摘要時顯示 Dialog；按「知道了」後清除，之後不再顯示。
-/// 沒有摘要或摘要沒有任何改動時不顯示。
-Future<void> maybeShowCountryMigrationSummary(BuildContext context) async {
+/// 沒有摘要或摘要沒有任何改動時不顯示。回傳是否有顯示（啟動對話框佇列用）。
+Future<bool> maybeShowCountryMigrationSummary(BuildContext context) async {
   final raw = await PreferencesService.instance.getCountryMigrationSummary();
   final summary = CountryMigrationSummary.tryParse(raw);
   if (summary == null || !summary.hasChanges) {
@@ -53,9 +53,9 @@ Future<void> maybeShowCountryMigrationSummary(BuildContext context) async {
       // 格式錯誤或沒有改動的摘要直接清掉，避免每次都檢查
       await PreferencesService.instance.clearCountryMigrationSummary();
     }
-    return;
+    return false;
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
 
   final l10n = AppLocalizations.of(context);
   await showDialog<void>(
@@ -76,4 +76,5 @@ Future<void> maybeShowCountryMigrationSummary(BuildContext context) async {
     ),
   );
   await PreferencesService.instance.clearCountryMigrationSummary();
+  return true;
 }

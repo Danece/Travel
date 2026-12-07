@@ -23,6 +23,8 @@ import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 
+import '../trip/support/fake_trip_repository.dart';
+
 const _summary = CountryMigrationSummary(
   markerChanges: [
     CountryChange(from: '台灣', to: 'Taiwan', count: 133),
@@ -48,6 +50,8 @@ Widget _home() => ProviderScope(
         markerNotifierProvider.overrideWith(_EmptyMarkers.new),
         // 首頁「記一筆」捷徑會讀取旅程；以空清單取代，避免併發查詢鎖死
         tripListProvider.overrideWith((ref) async => []),
+        // 啟動時的旅程狀態提示會讀取旅程：以空的記憶體 repository 取代
+        tripRepositoryProvider.overrideWithValue(FakeTripRepository()),
       ],
       child: const MaterialApp(
         locale: Locale('zh', 'TW'),
@@ -66,7 +70,7 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   setUp(() async {
-    HomePage.resetBackupReminderForTesting();
+    HomePage.resetStartupDialogsForTesting();
     final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath,
         options: OpenDatabaseOptions(
           version: 1,
@@ -91,7 +95,7 @@ void main() {
     );
   });
 
-  testWidgets('首頁：先顯示整合摘要，按「知道了」後清除，接著顯示備份提醒', (tester) async {
+  testWidgets('首頁：先顯示整合摘要，按「知道了」後清除；備份提醒留到下次啟動', (tester) async {
     SharedPreferences.setMockInitialValues({
       'db_country_migration_v5_summary': _summary.toJsonString(),
       'backup_has_unbacked_changes': true,
@@ -109,7 +113,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await PreferencesService.instance.getCountryMigrationSummary(), isNull);
-    expect(find.text('提醒備份'), findsOneWidget, reason: '接著顯示備份提醒');
+    expect(find.text('提醒備份'), findsNothing, reason: '每次啟動最多顯示一個');
+
+    // 模擬重新啟動：輪到備份提醒
+    HomePage.resetStartupDialogsForTesting();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_home());
+    await tester.pumpAndSettle();
+    expect(find.text('提醒備份'), findsOneWidget, reason: '下次啟動輪到備份提醒');
+    expect(find.textContaining('已整合國家名稱'), findsNothing);
   });
 
   testWidgets('按過「知道了」後再次開啟首頁不再顯示', (tester) async {
@@ -121,7 +133,7 @@ void main() {
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
 
-    HomePage.resetBackupReminderForTesting();
+    HomePage.resetStartupDialogsForTesting();
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_home());
     await tester.pumpAndSettle();

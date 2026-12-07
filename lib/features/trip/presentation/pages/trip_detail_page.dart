@@ -10,6 +10,7 @@ import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_expense_entity.dart';
 import '../../domain/entities/trip_stop_entity.dart';
 import '../../domain/services/expense_summary.dart';
+import '../../domain/services/trip_summary.dart';
 import '../providers/trip_arrival_coordinator.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
@@ -37,7 +38,7 @@ import 'stop_edit_page.dart';
 //   地點列顯示該地點的花費小計
 
 /// 右上角「更多」選單的項目
-enum _TripMenuAction { edit, rematch, delete }
+enum _TripMenuAction { edit, summary, rematch, delete }
 
 class TripDetailPage extends ConsumerStatefulWidget {
   const TripDetailPage({
@@ -142,6 +143,8 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   : const Icon(Icons.more_vert),
               onSelected: (action) => switch (action) {
                 _TripMenuAction.edit => context.push('/trips/$tripId/edit'),
+                _TripMenuAction.summary =>
+                  context.push('/trips/$tripId/summary'),
                 _TripMenuAction.rematch => _rematch(),
                 _TripMenuAction.delete => _delete(trip),
               },
@@ -151,6 +154,14 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   child: ListTile(
                     leading: const Icon(Icons.edit_outlined),
                     title: Text(l10n.tripEdit),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _TripMenuAction.summary,
+                  child: ListTile(
+                    leading: const Icon(Icons.insights_outlined),
+                    title: Text(l10n.summaryMenu),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -335,6 +346,14 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
     return Column(
       children: [
         _TripHeader(trip: trip, l10n: l10n),
+        // 已完成的旅程：頂部顯示摘要卡，點擊進入總結頁
+        if (trip.status == TripStatus.done)
+          _DoneSummaryCard(
+            completion: computeCompletion(widget.stops),
+            expenses: computeExpenseStats(expenses, trip),
+            l10n: l10n,
+            onTap: () => context.push('/trips/${trip.id}/summary'),
+          ),
         TabBar(
           controller: _tabs,
           isScrollable: tabCount > 4,
@@ -483,6 +502,51 @@ class _TripHeader extends StatelessWidget {
                 : formatTripMoney(trip.budget!, trip.currency),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ── 已完成旅程的摘要卡 ────────────────────────────────────────────────────────
+
+class _DoneSummaryCard extends StatelessWidget {
+  const _DoneSummaryCard({
+    required this.completion,
+    required this.expenses,
+    required this.l10n,
+    required this.onTap,
+  });
+
+  final CompletionStats completion;
+  final ExpenseStats expenses;
+  final AppLocalizations l10n;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final percent = completion.percent;
+    final completionText = !completion.hasStops
+        ? l10n.summaryNoStops
+        : percent == null
+            ? l10n.summaryAllSkipped
+            : '${l10n.summaryCompletion} $percent%';
+    return Card(
+      key: const ValueKey('trip-done-summary'),
+      elevation: 0,
+      color: scheme.secondaryContainer,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: ListTile(
+        onTap: onTap,
+        leading: Icon(Icons.insights_outlined,
+            color: scheme.onSecondaryContainer),
+        title: Text(completionText),
+        subtitle: Text(
+            '${l10n.expenseTotal} ${formatTripMoney(expenses.total, expenses.currency)}'),
+        trailing: Text(l10n.summaryMenu,
+            style: TextStyle(
+                color: scheme.onSecondaryContainer,
+                fontWeight: FontWeight.w600)),
       ),
     );
   }

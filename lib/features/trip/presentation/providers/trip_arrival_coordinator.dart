@@ -82,10 +82,25 @@ class TripArrivalCoordinator {
         arrivalTimeFor(marker.createdAt, _ref.read(arrivalClockProvider)()),
         ArrivalSource.auto,
       );
-      return match;
+      return await _startTripIfPlanning(match);
     } catch (e, st) {
       debugPrint('自動判定到達失敗（不影響標記儲存）：$e\n$st');
       return null;
+    }
+  }
+
+  /// 自動判定成功當下，旅程仍為規劃中 → 順帶改為進行中（撤銷時一併復原）。
+  /// 只在這裡自動切換；其他時機一律由使用者手動或透過啟動提示切換。
+  /// 切換失敗不影響已完成的到達判定，回傳原本的配對結果。
+  Future<ArrivalMatch> _startTripIfPlanning(ArrivalMatch match) async {
+    try {
+      final trip = await _repo.getTripById(match.trip.id);
+      if (trip == null || trip.status != TripStatus.planning) return match;
+      await _notifier.updateTrip(trip.copyWith(status: TripStatus.ongoing));
+      return match.withTripStarted();
+    } catch (e, st) {
+      debugPrint('自動切換旅程為進行中失敗：$e\n$st');
+      return match;
     }
   }
 
@@ -130,10 +145,21 @@ class TripArrivalCoordinator {
     }
   }
 
-  /// SnackBar「撤銷」：只還原仍是這次自動判定的結果；回傳是否真的還原
+  /// SnackBar「撤銷」：只還原仍是這次自動判定的結果；回傳是否真的還原。
+  /// 這次判定順帶把旅程改為進行中時，旅程狀態也復原為規劃中
+  /// （僅在地點確實還原、且旅程目前仍為進行中時，避免覆蓋使用者之後的手動變更）。
   Future<bool> undo(ArrivalMatch match) async {
     try {
-      return await _notifier.revertStopArrival(match.stop.id, match.marker.id);
+      final reverted =
+          await _notifier.revertStopArrival(match.stop.id, match.marker.id);
+      if (reverted && match.tripStarted) {
+        final trip = await _repo.getTripById(match.trip.id);
+        if (trip != null && trip.status == TripStatus.ongoing) {
+          await _notifier
+              .updateTrip(trip.copyWith(status: TripStatus.planning));
+        }
+      }
+      return reverted;
     } catch (e, st) {
       debugPrint('撤銷自動判定失敗：$e\n$st');
       return false;
