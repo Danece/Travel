@@ -12,6 +12,7 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/utils/photo_storage.dart';
+import '../../../../core/widgets/weather_condition_picker.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
 import '../../domain/entities/marker_entity.dart';
@@ -815,6 +816,9 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
   late int _rating;
   late MarkerCategory _category;
 
+  /// 天氣狀況代碼（可手動改選；null 表示不記錄）
+  String? _weatherCondition;
+
   bool _isSubmitting = false;
 
   @override
@@ -830,6 +834,7 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
     _country = m.country;
     _rating = m.rating;
     _category = MarkerCategory.fromString(m.category);
+    _weatherCondition = m.weatherCondition;
   }
 
   @override
@@ -913,6 +918,12 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
         rating: _rating,
         note: _noteCtrl.text.trim(),
         category: _category.name,
+        // 天氣狀況：代碼、描述、圖示一起更新；氣溫與濕度維持原值
+        weatherCondition: _weatherCondition,
+        weatherDescription: _weatherCondition == null
+            ? null
+            : weatherConditionLabel(_weatherCondition!),
+        weatherIcon: _weatherCondition,
       );
 
       await ref.read(markerNotifierProvider.notifier).edit(updated);
@@ -1137,6 +1148,13 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
                 onPressed: _openMapPicker,
                 icon: const Icon(Icons.map_outlined),
                 label: Text(l10n.pickOnMap),
+              ),
+
+              // ── 天氣狀況：可自行改選；再點一次已選取的可取消 ──────────
+              const _EditHeader('天氣'),
+              WeatherConditionPicker(
+                selected: _weatherCondition,
+                onChanged: (c) => setState(() => _weatherCondition = c),
               ),
 
               _EditHeader(l10n.travelNotes),

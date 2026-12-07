@@ -45,6 +45,24 @@ class WeatherIconWidget extends StatelessWidget {
   }
 }
 
+/// 手動選擇天氣時可選的狀況（依常見程度排列）。
+/// 陣雪、強雷陣雨等較少見的代碼仍可由天氣 API 帶入並正常顯示，只是不列在選項中。
+const kSelectableWeatherConditions = [
+  'clear', // 晴天
+  'cloudy', // 多雲
+  'overcast', // 陰天
+  'drizzle', // 毛毛雨
+  'rain', // 雨天
+  'shower', // 陣雨
+  'thunderstorm', // 雷陣雨
+  'fog', // 霧
+  'snow', // 雪天
+];
+
+/// 天氣代碼的中文名稱（未知代碼回傳「未知」）
+String weatherConditionLabel(String condition) =>
+    _weatherStyle(condition).label;
+
 // ── 天氣樣式資料類別 ────────────────────────────────────────────────────────────
 
 /// 單一天氣狀況的顯示資料：圖示、顏色、中文標籤。
@@ -75,6 +93,11 @@ _WeatherStyle _weatherStyle(String condition) => switch (condition) {
           icon: Icons.cloud,
           color: Color(0xFF94A3B8), // 淡藍灰
           label: '多雲',
+        ),
+      'overcast' => const _WeatherStyle(
+          icon: Icons.cloud,
+          color: Color(0xFF64748B), // 深灰（比多雲暗）
+          label: '陰天',
         ),
       'fog' => const _WeatherStyle(
           icon: Icons.foggy,

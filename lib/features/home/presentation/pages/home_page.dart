@@ -4,14 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/database/database_helper.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/country_normalizer.dart';
+import '../../../trip/presentation/trip_l10n.dart';
+import '../../../trip/presentation/widgets/home_expense_shortcut.dart';
+import '../../../trip/presentation/widgets/trip_status_prompt.dart';
+import '../startup_dialog_queue.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
 import '../providers/home_provider.dart';
+import '../widgets/country_migration_dialog.dart';
+import '../widgets/home_stats_overview.dart';
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -103,38 +111,71 @@ class AppShell extends StatelessWidget {
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
-  /// 僅供測試使用：重置 once-per-session 旗標，讓每個測試案例都能獨立驗證提醒邏輯
+  /// 僅供測試使用：重置 once-per-session 旗標，模擬「重新啟動 App」，
+  /// 讓每個測試案例都能獨立驗證啟動對話框
   @visibleForTesting
-  static void resetBackupReminderForTesting() {
-    _HomePageState._backupReminderShownThisSession = false;
+  static void resetStartupDialogsForTesting() {
+    _HomePageState._startupDialogsHandledThisSession = false;
   }
+
+  /// 僅供測試使用：狀態提示的「今天」（null 表示使用目前時間）
+  @visibleForTesting
+  static DateTime Function()? clockForTesting;
 
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
-  /// 整個 App 執行期間只提醒一次，避免分頁切換回首頁時重複彈出
-  static bool _backupReminderShownThisSession = false;
+  /// 整個 App 執行期間只處理一次啟動對話框，避免分頁切換回首頁時重複彈出
+  static bool _startupDialogsHandledThisSession = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance
-        .addPostFrameCallback((_) => _maybeShowBackupReminder());
+        .addPostFrameCallback((_) => _runStartupDialogs());
   }
 
-  /// 若有尚未備份的新增/修改資料，提醒使用者手動備份
-  Future<void> _maybeShowBackupReminder() async {
-    if (_backupReminderShownThisSession || !mounted) return;
-    _backupReminderShownThisSession = true;
+  /// 啟動對話框佇列：每次啟動最多顯示一個。
+  /// 優先順序：國家整合摘要 → 旅程狀態提示 → 備份提醒；
+  /// 沒輪到的下次啟動再處理（見 runStartupDialogQueue）。
+  Future<void> _runStartupDialogs() async {
+    if (_startupDialogsHandledThisSession || !mounted) return;
+    _startupDialogsHandledThisSession = true;
 
+    // 等資料庫開啟完成：升級（含 v5 國家遷移）與摘要寫入都在開啟時進行，
+    // 先等它結束才讀得到摘要與最新的備份旗標
+    try {
+      await DatabaseHelper.instance.database;
+    } catch (_) {
+      // 開啟失敗由各頁面自行顯示錯誤；這裡仍繼續檢查提醒
+    }
+    if (!mounted) return;
+
+    await runStartupDialogQueue([
+      StartupDialogEntry(StartupDialogKind.countryMigration,
+          () async => mounted && await maybeShowCountryMigrationSummary(context)),
+      StartupDialogEntry(
+          StartupDialogKind.tripStatus,
+          () async =>
+              mounted &&
+              await maybeShowTripStatusPrompt(context, ref,
+                  clock: HomePage.clockForTesting ?? DateTime.now)),
+      StartupDialogEntry(
+          StartupDialogKind.backupReminder, _tryShowBackupReminder),
+    ]);
+  }
+
+  /// 若有尚未備份的新增/修改資料，提醒使用者手動備份；回傳是否有顯示
+  Future<bool> _tryShowBackupReminder() async {
+    if (!mounted) return false;
     final hasChanges =
         await PreferencesService.instance.getHasUnbackedChanges();
-    if (!hasChanges || !mounted) return;
+    if (!hasChanges || !mounted) return false;
 
     final lastBackupAt = await PreferencesService.instance.getLastBackupAt();
-    if (!mounted) return;
+    if (!mounted) return false;
 
     final l10n = AppLocalizations.of(context);
     final content = lastBackupAt == null
@@ -163,16 +204,14 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
 
     if (goBackup == true && mounted) context.push('/backup');
+    return true;
   }
 
   void _showCountryBreakdown(
       BuildContext context, List<MarkerEntity> markers, AppLocalizations l10n) {
-    final counts = <String, int>{};
-    for (final m in markers) {
-      counts[m.country] = (counts[m.country] ?? 0) + 1;
-    }
-    final sorted = counts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    // 正規化後再分組：「台灣」「Taiwan」等寫法合併為同一國家
+    final sorted =
+        CountryNormalizer.countByCountry(markers.map((m) => m.country));
 
     _showDetailSheet(
       context: context,
@@ -188,7 +227,8 @@ class _HomePageState extends ConsumerState<HomePage> {
           return ListTile(
             dense: true,
             leading: Text(countryFlag(e.key), style: const TextStyle(fontSize: 24)),
-            title: Text(e.key),
+            title: Text(
+                CountryNormalizer.displayName(e.key, isEn: l10n.isEn)),
             subtitle: LinearProgressIndicator(
               value: pct,
               minHeight: 4,
@@ -204,7 +244,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _showCountriesList(
       BuildContext context, List<MarkerEntity> markers, AppLocalizations l10n) {
-    final countries = markers.map((m) => m.country).toSet().toList()..sort();
+    // 正規化後去重，與「造訪國家數」的計算一致
+    final countries =
+        CountryNormalizer.distinctKeys(markers.map((m) => m.country));
 
     _showDetailSheet(
       context: context,
@@ -215,7 +257,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         children: countries.map((c) {
           return Chip(
             avatar: Text(countryFlag(c), style: const TextStyle(fontSize: 16)),
-            label: Text(c),
+            label: Text(CountryNormalizer.displayName(c, isEn: l10n.isEn)),
           );
         }).toList(),
       ),
@@ -413,102 +455,38 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                // 旅程規劃：獨立一列，不擠壓上方三個按鈕的文字
+                _QuickActionButton(
+                  icon: Icons.luggage_outlined,
+                  label: l10n.tripPlanning,
+                  onTap: () => context.push('/trips'),
+                ),
+                // 有進行中旅程時：「記一筆 · 旅程名稱」捷徑（沒有時不佔空間）
+                const HomeExpenseShortcut(),
 
                 const SizedBox(height: 28),
 
                 // ── 統計概覽 ──────────────────────────────────────────────
+                // 主卡：足跡總數與國家佔比；小卡：平均評分、熱門種類。
+                // 點擊各區塊開啟對應的分佈明細（沒有資料時不可點）。
                 _SectionTitle(l10n.homeStats),
                 const SizedBox(height: 12),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 1.35,
-                  children: [
-                    _StatCard(
-                      icon: Icons.place_rounded,
-                      value: '${summary.totalMarkers}',
-                      unit: l10n.isEn ? '' : '筆',
-                      label: l10n.homeTotalMarkers,
-                      gradientColors: const [
-                        Color(0xFFFF6B35),
-                        Color(0xFFFF9500),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () => _showCountryBreakdown(
-                              context, allMarkers, l10n),
-                    ),
-                    _StatCard(
-                      icon: Icons.public_rounded,
-                      value: '${summary.totalCountries}',
-                      unit: l10n.isEn ? '' : '個',
-                      label: l10n.homeTotalCountries,
-                      gradientColors: const [
-                        Color(0xFF8B5CF6),
-                        Color(0xFFEC4899),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () =>
-                              _showCountriesList(context, allMarkers, l10n),
-                    ),
-                    _StatCard(
-                      icon: Icons.star_rounded,
-                      value: summary.averageRating > 0
-                          ? summary.averageRating.toStringAsFixed(1)
-                          : '--',
-                      unit: '',
-                      label: l10n.homeAvgRating,
-                      prefix: summary.averageRating > 0 ? '★ ' : '',
-                      gradientColors: const [
-                        Color(0xFF06B6D4),
-                        Color(0xFF2563EB),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () =>
-                              _showRatingBreakdown(context, allMarkers, l10n),
-                    ),
-                    _StatCard(
-                      icon: Icons.category_rounded,
-                      value: () {
-                        if (allMarkers.isEmpty) return '--';
-                        final counts = <MarkerCategory, int>{};
-                        for (final m in allMarkers) {
-                          final cat = MarkerCategory.fromString(m.category);
-                          counts[cat] = (counts[cat] ?? 0) + 1;
-                        }
-                        final top = counts.entries
-                            .reduce((a, b) => a.value >= b.value ? a : b)
-                            .key;
-                        return top.emoji;
-                      }(),
-                      unit: () {
-                        if (allMarkers.isEmpty) return '';
-                        final counts = <MarkerCategory, int>{};
-                        for (final m in allMarkers) {
-                          final cat = MarkerCategory.fromString(m.category);
-                          counts[cat] = (counts[cat] ?? 0) + 1;
-                        }
-                        return counts.entries
-                            .reduce((a, b) => a.value >= b.value ? a : b)
-                            .key
-                            .localizedLabel(l10n.isEn);
-                      }(),
-                      label: l10n.homeTopCategory,
-                      gradientColors: const [
-                        Color(0xFF10B981),
-                        Color(0xFF059669),
-                      ],
-                      onTap: allMarkers.isEmpty
-                          ? null
-                          : () => _showCategoryBreakdown(
-                              context, allMarkers, l10n),
-                    ),
-                  ],
+                HomeStatsOverview(
+                  data: HomeStatsData.from(allMarkers, summary: summary),
+                  onFootprintsTap: allMarkers.isEmpty
+                      ? null
+                      : () => _showCountryBreakdown(context, allMarkers, l10n),
+                  onCountriesTap: allMarkers.isEmpty
+                      ? null
+                      : () => _showCountriesList(context, allMarkers, l10n),
+                  onRatingTap: allMarkers.isEmpty
+                      ? null
+                      : () => _showRatingBreakdown(context, allMarkers, l10n),
+                  onCategoryTap: allMarkers.isEmpty
+                      ? null
+                      : () =>
+                          _showCategoryBreakdown(context, allMarkers, l10n),
                 ),
 
                 const SizedBox(height: 28),
@@ -620,147 +598,6 @@ class _SectionTitle extends StatelessWidget {
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.value,
-    required this.unit,
-    required this.label,
-    required this.gradientColors,
-    this.prefix = '',
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String value;
-  final String unit;
-  final String label;
-  final String prefix;
-  final List<Color> gradientColors;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shadowColor = gradientColors.last.withValues(alpha: 0.45);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: gradientColors,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: shadowColor,
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -22,
-                top: -22,
-                child: Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 16,
-                bottom: -30,
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(icon, color: Colors.white, size: 22),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        RichText(
-                          text: TextSpan(
-                            style: const TextStyle(color: Colors.white),
-                            children: [
-                              TextSpan(
-                                text: '$prefix$value',
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  height: 1.1,
-                                ),
-                              ),
-                              if (unit.isNotEmpty)
-                                TextSpan(
-                                  text: ' $unit',
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                label,
-                                style: TextStyle(
-                                  color:
-                                      Colors.white.withValues(alpha: 0.85),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            if (onTap != null)
-                              Icon(Icons.arrow_forward_ios_rounded,
-                                  color:
-                                      Colors.white.withValues(alpha: 0.6),
-                                  size: 11),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -11,8 +11,11 @@ import '../../../../core/services/weather_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/utils/photo_storage.dart';
+import '../../../../core/widgets/weather_condition_picker.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
+import '../../../trip/presentation/providers/trip_arrival_coordinator.dart';
+import '../../../trip/presentation/widgets/arrival_snackbar.dart';
 import '../../domain/entities/marker_category.dart';
 import '../providers/marker_provider.dart';
 import '../models/map_picker_result.dart';
@@ -53,12 +56,34 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
   /// true 表示曾嘗試取得天氣但失敗（區分「未取得」與「取得失敗」）
   bool _weatherFetchFailed = false;
 
+  /// 要儲存的天氣狀況代碼：預設帶入 API 結果，使用者可手動改選或取消
+  String? _weatherCondition;
+
+  /// 使用者手動選過天氣狀況：之後重新取得天氣（例如改日期）不覆蓋手動選擇
+  bool _weatherConditionManual = false;
+
+  /// 經緯度是否都已填入（決定是否顯示天氣區塊）
+  bool _hasCoords = false;
+
   final _picker = ImagePicker();
 
   @override
   void initState() {
     super.initState();
     _dateController.text = _formatDate(_selectedDate);
+
+    // 手動輸入座標時也要顯示天氣區塊（原本只有從地圖選點才會重建畫面）：
+    // 只在「是否已填座標」改變時重建，避免每打一個字就重建
+    void onCoordsChanged() {
+      final hasCoords = _latController.text.isNotEmpty &&
+          _lngController.text.isNotEmpty;
+      if (hasCoords != _hasCoords && mounted) {
+        setState(() => _hasCoords = hasCoords);
+      }
+    }
+
+    _latController.addListener(onCoordsChanged);
+    _lngController.addListener(onCoordsChanged);
 
     // 若尚未手動選擇／自動偵測國家，進入頁面後套用「預設國家」設定
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -249,6 +274,10 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
       _weatherResult = result;
       _isLoadingWeather = false;
       _weatherFetchFailed = result == null;
+      // 沒有手動選過才帶入 API 的天氣狀況
+      if (!_weatherConditionManual && result != null) {
+        _weatherCondition = result.condition;
+      }
     });
   }
 
@@ -286,6 +315,12 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
 
     setState(() => _isSubmitting = true);
 
+    // 儲存後頁面會關閉：事先取得，讓到達提示與「撤銷」在上一頁仍可使用
+    final messenger = ScaffoldMessenger.of(context);
+    final arrivalCoordinator = ref.read(tripArrivalCoordinatorProvider);
+    // 儲存前的標記 id（唯讀）；儲存後以集合差找出剛寫入的那一筆
+    final idsBeforeSave = await arrivalCoordinator.snapshotMarkerIds();
+
     try {
       await ref.read(markerNotifierProvider.notifier).add(
             title: _titleController.text.trim(),
@@ -297,18 +332,30 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
             note: _noteController.text.trim(),
             photoPaths: List<String>.from(_photoPaths),
             category: _category.name,
-            // 天氣資訊（取得失敗時欄位為 null，不影響儲存）
-            weatherCondition: _weatherResult?.condition,
-            weatherDescription: _weatherResult?.description,
+            // 天氣資訊（取得失敗時欄位為 null，不影響儲存）。
+            // 天氣狀況以使用者最後選擇的為準（預設為 API 結果）；氣溫、濕度沿用 API
+            weatherCondition: _weatherCondition,
+            weatherDescription: _weatherCondition == null
+                ? null
+                : weatherConditionLabel(_weatherCondition!),
             temperature: _weatherResult?.temperature,
             humidity: _weatherResult?.humidity,
-            weatherIcon: _weatherResult?.icon,
+            weatherIcon: _weatherCondition,
           );
 
+      // 標記已儲存成功：自動判定是否到達旅程地點。
+      // coordinator 內部吞掉所有例外，失敗只會回傳 null，不影響儲存結果。
+      final arrival = await arrivalCoordinator.onMarkerSaved(idsBeforeSave);
+      if (arrival != null) {
+        showArrivalSnackBar(messenger, l10n, arrival, arrivalCoordinator);
+      }
+
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.markerSaved)),
-        );
+        if (arrival == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.markerSaved)),
+          );
+        }
         Navigator.of(context).pop();
       }
     } catch (e) {
@@ -557,14 +604,18 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
               ),
 
               // ── 天氣資訊區塊（有座標後才顯示）──────────────────────────
-              if (_latController.text.isNotEmpty &&
-                  _lngController.text.isNotEmpty) ...[
+              if (_hasCoords) ...[
                 _SectionHeader('天氣資訊'),
                 _WeatherSection(
                   isLoading: _isLoadingWeather,
                   result: _weatherResult,
                   failed: _weatherFetchFailed,
                   onRetry: _fetchWeather,
+                  condition: _weatherCondition,
+                  onConditionChanged: (c) => setState(() {
+                    _weatherCondition = c;
+                    _weatherConditionManual = true;
+                  }),
                 ),
                 const SizedBox(height: 4),
               ],
@@ -625,13 +676,16 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
 
 // ── 私有子元件 ────────────────────────────────────────────────────────────────
 
-/// 天氣資訊顯示區塊：loading / 成功卡片 / 失敗提示 三種狀態。
+/// 天氣資訊區塊：上方為 API 狀態（loading / 成功卡片 / 失敗提示），
+/// 下方一律提供天氣狀況選擇，API 不準或取得失敗時都可自行調整。
 class _WeatherSection extends StatelessWidget {
   const _WeatherSection({
     required this.isLoading,
     required this.result,
     required this.failed,
     required this.onRetry,
+    required this.condition,
+    required this.onConditionChanged,
   });
 
   final bool isLoading;
@@ -639,8 +693,32 @@ class _WeatherSection extends StatelessWidget {
   final bool failed;
   final VoidCallback onRetry;
 
+  /// 目前選擇的天氣狀況（預設為 API 結果）
+  final String? condition;
+  final ValueChanged<String?> onConditionChanged;
+
   @override
   Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _status(context),
+        const SizedBox(height: 10),
+        Text('天氣不準時可直接點選調整（再點一次可取消）',
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: Colors.grey)),
+        const SizedBox(height: 6),
+        WeatherConditionPicker(
+          selected: condition,
+          onChanged: onConditionChanged,
+        ),
+      ],
+    );
+  }
+
+  Widget _status(BuildContext context) {
     // 載入中
     if (isLoading) {
       return const Padding(
@@ -687,9 +765,10 @@ class _WeatherSection extends StatelessWidget {
       );
     }
 
-    // 有資料：顯示天氣卡片
+    // 有資料：顯示天氣卡片（天氣狀況以目前選擇的為準）
     if (result != null) {
-      return _WeatherCard(result: result!, onRetry: onRetry);
+      return _WeatherCard(
+          result: result!, condition: condition, onRetry: onRetry);
     }
 
     // 初始狀態（座標剛填入但尚未觸發 fetch）
@@ -698,10 +777,16 @@ class _WeatherSection extends StatelessWidget {
 }
 
 /// 天氣資訊卡片：圖示 + 描述 + 溫度 + 濕度 + 重新取得按鈕。
+/// 圖示與描述顯示使用者目前選擇的天氣狀況（未選擇時顯示「未記錄」）。
 class _WeatherCard extends StatelessWidget {
-  const _WeatherCard({required this.result, required this.onRetry});
+  const _WeatherCard({
+    required this.result,
+    required this.condition,
+    required this.onRetry,
+  });
 
   final WeatherResult result;
+  final String? condition;
   final VoidCallback onRetry;
 
   @override
@@ -745,14 +830,17 @@ class _WeatherCard extends StatelessWidget {
           // 資料列：天氣圖示 + 描述 + 溫度 + 濕度
           Row(
             children: [
-              WeatherIconWidget(
-                condition: result.icon,
-                size: 28,
-                showLabel: false,
-              ),
+              if (condition != null)
+                WeatherIconWidget(
+                  condition: condition!,
+                  size: 28,
+                  showLabel: false,
+                )
+              else
+                const Icon(Icons.help_outline, size: 28, color: Colors.grey),
               const SizedBox(width: 10),
               Text(
-                result.description,
+                condition == null ? '未記錄' : weatherConditionLabel(condition!),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),

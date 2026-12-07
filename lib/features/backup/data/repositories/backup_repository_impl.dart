@@ -1,15 +1,22 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' show ClientException;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/services/google_auth_service.dart';
+import '../../domain/backup_retention.dart';
 import '../../domain/entities/backup_file_entity.dart';
+import '../../domain/entities/restore_entities.dart';
+import '../restore/backup_restorer.dart';
+
+export '../restore/backup_restorer.dart' show BackupDownloadSource;
 import '../../domain/repositories/backup_repository.dart';
 
 const _driveFolderName = 'TravelMark';
@@ -17,24 +24,94 @@ const _folderMime = 'application/vnd.google-apps.folder';
 const _fileFields = 'id,name,size,createdTime';
 const _maxBackups = 5;
 const _kDbEntryName = 'travel_mark.db';
-const _kPhotosPrefix = 'photos/';
+const _kManifestEntryName = 'manifest.json';
 const _maxDownloadRetries = 3;
 
+/// ZIP 中不可出現的資料夾（任一層路徑符合即排除）
+const _kExcludedDirNames = {'restore_safety', 'restore_tmp'};
+
+/// ZIP 中不可出現的檔名結尾
+const _kExcludedFileSuffixes = ['.bak', '-journal', '-wal', '-shm'];
+
+// ── 建立備份時的上傳目標 ──────────────────────────────────────────────────────
+//
+// 把「建立備份」用到的 Drive 操作抽成介面，正式環境走 Google Drive，
+// 測試時可以換成假的實作來確認「驗證失敗時不會上傳」。
+// 還原 / 清單 / 刪除仍直接使用 Drive，不經過這個介面。
+
+abstract interface class BackupUploadTarget {
+  /// 確認登入並取得（或建立）備份資料夾，回傳資料夾 id
+  Future<String> prepareFolder();
+
+  /// 上傳 ZIP，回傳 Drive 上的檔案資訊
+  Future<BackupFileEntity> upload(
+      String folderId, String zipPath, String fileName);
+
+  /// 只保留最近幾份備份，刪除其餘舊檔
+  Future<void> pruneOldBackups(String folderId);
+}
+
 class BackupRepositoryImpl implements BackupRepository {
+  /// 所有參數都可省略，省略時為正式環境（Google Drive、平台預設目錄）。
+  /// 測試時可注入暫存資料夾、假的上傳目標與下載來源。
+  BackupRepositoryImpl({
+    DatabaseHelper? databaseHelper,
+    BackupUploadTarget Function()? uploadTargetFactory,
+    BackupDownloadSource Function()? downloadSourceFactory,
+    Future<Directory> Function()? temporaryDirectory,
+    Future<Directory> Function()? documentsDirectory,
+    Future<Directory> Function()? downloadsDirectory,
+    Future<String> Function()? appVersion,
+  })  : _db = databaseHelper ?? DatabaseHelper.instance,
+        _uploadTargetFactory = uploadTargetFactory,
+        _downloadSourceFactory = downloadSourceFactory,
+        _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
+        _documentsDirectory =
+            documentsDirectory ?? getApplicationDocumentsDirectory,
+        _downloadsDirectory = downloadsDirectory ?? _defaultDownloadsDirectory,
+        _appVersion = appVersion ?? _defaultAppVersion;
+
+  final DatabaseHelper _db;
+  final BackupUploadTarget Function()? _uploadTargetFactory;
+  final BackupDownloadSource Function()? _downloadSourceFactory;
+  final Future<Directory> Function() _temporaryDirectory;
+  final Future<Directory> Function() _documentsDirectory;
+  final Future<Directory> Function() _downloadsDirectory;
+  final Future<String> Function() _appVersion;
+
+  /// 原本的 Downloads 規則：取不到 Downloads 時退回 App 文件資料夾
+  static Future<Directory> _defaultDownloadsDirectory() async =>
+      (await getDownloadsDirectory()) ??
+      await getApplicationDocumentsDirectory();
+
+  /// 例：'1.5.1+16'
+  static Future<String> _defaultAppVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    return '${info.version}+${info.buildNumber}';
+  }
+
   // ══════════════════════════════════════════════════════════════════════════
   // 建立備份
   // ══════════════════════════════════════════════════════════════════════════
 
   /// 流程：
-  ///   1. 使用 ZipFileEncoder 逐檔壓縮至暫存 ZIP（不把所有照片載入記憶體）
-  ///   2. 複製暫存 ZIP 到本機 Downloads
-  ///   3. 從暫存 ZIP 串流上傳至 Drive（不把整個 ZIP 載入記憶體）
-  ///   4. 刪除超過 _maxBackups 的舊備份
-  ///   5. 清理暫存 ZIP
+  ///   1. 建立一致性快照並驗證（失敗即中止：不產生 ZIP、不上傳）
+  ///   2. 使用 ZipFileEncoder 逐檔壓縮快照、manifest.json、照片至暫存 ZIP
+  ///      （不把所有照片載入記憶體）；結束後刪除暫存快照
+  ///   3. 複製暫存 ZIP 到本機 Downloads
+  ///   4. 從暫存 ZIP 串流上傳至 Drive（不把整個 ZIP 載入記憶體）
+  ///   5. 刪除超過 _maxBackups 的舊備份
+  ///   6. 清理暫存 ZIP
   @override
   Future<BackupFileEntity> createBackup() async {
-    final api = await _getDriveApi();
-    final folderId = await _getOrCreateFolder(api);
+    // 0. 資料庫不存在就中止：不建立空資料庫、不連 Drive、不上傳、不清理舊備份
+    if (!await _db.databaseFileExists()) {
+      throw const DatabaseMissingException();
+    }
+
+    // 先確認登入與資料夾（與原本順序相同：未登入時在做任何本機工作前就失敗）
+    final target = _uploadTargetFactory?.call() ?? _DriveUploadTarget(this);
+    final folderId = await target.prepareFolder();
 
     final now = DateTime.now();
     final stamp =
@@ -47,22 +124,22 @@ class BackupRepositoryImpl implements BackupRepository {
         '${now.second.toString().padLeft(2, '0')}';
     final fileName = 'backup_$stamp.zip';
 
-    // 1. 逐檔壓縮到暫存 ZIP，不佔大量記憶體
+    // 1–2. 快照 + 逐檔壓縮到暫存 ZIP；快照驗證失敗會直接拋出，不會產生 ZIP
     final tempZipPath = await _buildZipFile(fileName);
 
     try {
-      // 2. 複製到本機 Downloads
+      // 3. 複製到本機 Downloads
       final localPath = await _copyToDownloads(tempZipPath, fileName);
 
-      // 3. 從暫存 ZIP 串流上傳至 Drive
-      final entity = await _uploadFromFile(api, folderId, tempZipPath, fileName);
+      // 4. 從暫存 ZIP 串流上傳至 Drive
+      final entity = await target.upload(folderId, tempZipPath, fileName);
 
-      // 4. 保留最近 _maxBackups 份，刪除其餘舊檔
-      await _pruneOldBackups(api, folderId);
+      // 5. 保留最近 _maxBackups 份，刪除其餘舊檔
+      await target.pruneOldBackups(folderId);
 
       return entity.copyWith(localPath: localPath);
     } finally {
-      // 5. 清理暫存 ZIP（成功或失敗皆執行）
+      // 6. 清理暫存 ZIP（成功或失敗皆執行）
       final tmp = File(tempZipPath);
       if (tmp.existsSync()) await tmp.delete();
     }
@@ -72,53 +149,31 @@ class BackupRepositoryImpl implements BackupRepository {
   // 還原備份
   // ══════════════════════════════════════════════════════════════════════════
 
-  /// 流程：
-  ///   1. 串流下載 ZIP 至暫存檔（含重試，不把整個 ZIP 載入記憶體）
-  ///   2. 從暫存檔解壓縮 DB 與照片
-  ///   3. 清理暫存檔
+  // 詳細流程見 BackupRestorer。這裡只負責組好相依項目：
+  // 資料庫、暫存目錄、文件目錄（photos/、restore_safety/）、下載來源。
+
+  BackupRestorer _restorer() => BackupRestorer(
+        database: _db,
+        temporaryDirectory: _temporaryDirectory,
+        documentsDirectory: _documentsDirectory,
+        downloadSource:
+            _downloadSourceFactory?.call() ?? _DriveDownloadSource(this),
+      );
+
+  /// 下載、解壓、驗證；不動正式資料。回傳的結果交給 UI 顯示確認對話框
   @override
-  Future<void> restoreBackup(String fileId) async {
-    final api = await _getDriveApi();
+  Future<PreparedRestore> prepareRestore(String fileId) =>
+      _restorer().prepare(fileId);
 
-    final tempDir = await getTemporaryDirectory();
-    final tempZipPath = p.join(tempDir.path, 'restore_temp.zip');
+  /// 使用者確認後執行還原（含保險副本與失敗回復）
+  @override
+  Future<RestoreResult> applyRestore(PreparedRestore prepared) =>
+      _restorer().apply(prepared);
 
-    try {
-      // 1. 串流下載至暫存檔（網路中斷時自動重試）
-      await _downloadWithRetry(api, fileId, tempZipPath);
-
-      // 2. 從暫存檔解壓縮
-      // InputFileStream 是 lazy 讀取：decodeBuffer 只讀目錄結構，
-      // file.content 才真正讀取各檔內容，因此 close() 必須在迴圈結束後才能呼叫。
-      final inputStream = InputFileStream(tempZipPath);
-      final archive = ZipDecoder().decodeBuffer(inputStream);
-
-      await DatabaseHelper.instance.closeDatabase();
-      final dbPath = await DatabaseHelper.instance.getDatabasePath();
-      final docsDir = await getApplicationDocumentsDirectory();
-
-      try {
-        for (final file in archive) {
-          if (!file.isFile) continue;
-          final data = file.content as List<int>;
-
-          if (file.name == _kDbEntryName) {
-            await File(dbPath).writeAsBytes(data);
-          } else if (file.name.startsWith(_kPhotosPrefix)) {
-            final photoPath = p.join(docsDir.path, file.name);
-            await Directory(p.dirname(photoPath)).create(recursive: true);
-            await File(photoPath).writeAsBytes(data);
-          }
-        }
-      } finally {
-        inputStream.close();
-      }
-    } finally {
-      // 3. 清理暫存 ZIP
-      final tmp = File(tempZipPath);
-      if (tmp.existsSync()) await tmp.delete();
-    }
-  }
+  /// 使用者取消：清理暫存，資料不動
+  @override
+  Future<void> cancelRestore(PreparedRestore prepared) =>
+      _restorer().cancel(prepared);
 
   /// 下載 Drive 檔案至本機路徑，失敗時最多重試 [_maxDownloadRetries] 次。
   /// 每先向 Metadata API 取得精確檔案大小，下載後逐次驗證是否完整。
@@ -234,40 +289,94 @@ class BackupRepositoryImpl implements BackupRepository {
     return created.id!;
   }
 
-  /// ZipFileEncoder 逐檔壓縮到暫存目錄，記憶體只需容納單一檔案
-  /// DB → 存為 'travel_mark.db'；photos/ → 存為 'photos/filename'
+  /// 建立快照後，以 ZipFileEncoder 逐檔壓縮到暫存目錄，記憶體只需容納單一檔案。
+  ///
+  /// ZIP 內容只有：
+  ///   travel_mark.db  ← 驗證過的快照（檔名與舊格式相同，舊版 App 也能還原）
+  ///   manifest.json   ← schema / App 版本、建立時間、journal 模式、各表筆數
+  ///   photos/...      ← 照片（排除 *.bak、*-journal、*-wal、*-shm、
+  ///                      restore_safety/、restore_tmp/）
+  ///
+  /// 快照驗證失敗時直接拋出，此時尚未建立 ZIP。
+  /// 暫存快照不論成功或失敗都會刪除；ZIP 寫到一半失敗時也會刪除殘檔。
   Future<String> _buildZipFile(String fileName) async {
-    final tempDir = await getTemporaryDirectory();
+    final tempDir = await _temporaryDirectory();
     final zipPath = p.join(tempDir.path, fileName);
-
-    final encoder = ZipFileEncoder();
-    encoder.open(zipPath);
+    final snapshotPath = p.join(
+      tempDir.path,
+      '${p.basenameWithoutExtension(fileName)}_snapshot.db',
+    );
 
     try {
-      // 加入主資料庫（basename = travel_mark.db）
-      final dbPath = await DatabaseHelper.instance.getDatabasePath();
-      final dbFile = File(dbPath);
-      if (dbFile.existsSync()) {
-        encoder.addFile(dbFile);
-      }
+      // 一致性快照（含 integrity_check 與筆數驗證）
+      final snapshot = await _db.createSnapshot(snapshotPath);
+      final manifestBytes = utf8.encode(
+        const JsonEncoder.withIndent('  ')
+            .convert(await _buildManifest(snapshot)),
+      );
 
-      // 加入 photos/ 資料夾（includeDirName: true → 壓縮為 photos/filename）
-      final docsDir = await getApplicationDocumentsDirectory();
-      final photosDir = Directory(p.join(docsDir.path, 'photos'));
-      if (photosDir.existsSync()) {
-        encoder.addDirectory(photosDir, includeDirName: true);
+      final encoder = ZipFileEncoder()..create(zipPath);
+      var completed = false;
+      try {
+        await encoder.addFile(File(snapshot.path), _kDbEntryName);
+        encoder.addArchiveFile(
+          ArchiveFile(_kManifestEntryName, manifestBytes.length, manifestBytes),
+        );
+        await _addPhotos(encoder);
+        completed = true;
+      } finally {
+        await encoder.close();
+        if (!completed) {
+          final partial = File(zipPath);
+          if (partial.existsSync()) await partial.delete();
+        }
       }
+      return zipPath;
     } finally {
-      encoder.close();
+      // 暫存快照用完即刪（成功或失敗皆執行）
+      await DatabaseHelper.deleteSnapshot(snapshotPath);
     }
+  }
 
-    return zipPath;
+  /// manifest.json 內容；舊表不存在時筆數為 0（由快照計數保證）
+  Future<Map<String, Object?>> _buildManifest(DatabaseSnapshot snapshot) async =>
+      {
+        'schemaVersion': snapshot.schemaVersion,
+        'appVersion': await _appVersion(),
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+        'journalMode': snapshot.journalMode,
+        'counts': snapshot.counts.toJson(),
+      };
+
+  /// 逐檔加入 photos/ 底下的檔案；ZIP 內一律使用 '/' 分隔，
+  /// 讓還原流程的 'photos/' 前綴判斷在任何平台建立的備份都成立
+  Future<void> _addPhotos(ZipFileEncoder encoder) async {
+    final docsDir = await _documentsDirectory();
+    final photosDir = Directory(p.join(docsDir.path, 'photos'));
+    if (!photosDir.existsSync()) return;
+
+    final files = photosDir.listSync(recursive: true).whereType<File>().toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+
+    for (final file in files) {
+      final entryName =
+          p.split(p.relative(file.path, from: docsDir.path)).join('/');
+      if (_isExcludedFromBackup(entryName)) continue;
+      await encoder.addFile(file, entryName);
+    }
+  }
+
+  /// 是否為不應進入備份的檔案（暫存、安全備份、SQLite 輔助檔）
+  static bool _isExcludedFromBackup(String entryName) {
+    final segments = entryName.split('/');
+    if (segments.any(_kExcludedDirNames.contains)) return true;
+    final name = segments.last;
+    return _kExcludedFileSuffixes.any(name.endsWith);
   }
 
   /// 複製暫存 ZIP 到本機 Downloads，回傳目標路徑
   Future<String> _copyToDownloads(String srcPath, String fileName) async {
-    final dir = (await getDownloadsDirectory()) ??
-        await getApplicationDocumentsDirectory();
+    final dir = await _downloadsDirectory();
     if (!dir.existsSync()) await dir.create(recursive: true);
     final destPath = p.join(dir.path, fileName);
     await File(srcPath).copy(destPath);
@@ -299,19 +408,24 @@ class BackupRepositoryImpl implements BackupRepository {
     return _toEntity(created);
   }
 
+  /// 只保留最近 [_maxBackups] 份；要刪哪些由純函式 [selectBackupsToPrune] 決定。
+  /// Drive 呼叫與原本相同（同一個查詢條件與排序、逐一刪除），
+  /// 只多取 createdTime 讓純函式自行依時間排序。
   Future<void> _pruneOldBackups(drive.DriveApi api, String folderId) async {
     final result = await api.files.list(
       q: "'$folderId' in parents and trashed = false",
       orderBy: 'createdTime desc',
       spaces: 'drive',
-      $fields: 'files(id)',
+      $fields: 'files(id,createdTime)',
     );
 
-    final files = result.files ?? [];
-    if (files.length <= _maxBackups) return;
+    final records = [
+      for (final f in result.files ?? const <drive.File>[])
+        if (f.id != null) (id: f.id!, createdTime: f.createdTime),
+    ];
 
-    for (final file in files.skip(_maxBackups)) {
-      await api.files.delete(file.id!);
+    for (final id in selectBackupsToPrune(records, keep: _maxBackups)) {
+      await api.files.delete(id);
     }
   }
 
@@ -321,4 +435,46 @@ class BackupRepositoryImpl implements BackupRepository {
         sizeBytes: int.tryParse(file.size ?? ''),
         createdTime: file.createdTime ?? DateTime.now(),
       );
+}
+
+// ── 正式環境的上傳目標：Google Drive ──────────────────────────────────────────
+//
+// 直接沿用 BackupRepositoryImpl 原本的 Drive 輔助方法，行為不變；
+// 同一次備份只取得一次 DriveApi（與原本相同）。
+
+class _DriveUploadTarget implements BackupUploadTarget {
+  _DriveUploadTarget(this._repo);
+
+  final BackupRepositoryImpl _repo;
+  drive.DriveApi? _api;
+
+  Future<drive.DriveApi> get _driveApi async =>
+      _api ??= await _repo._getDriveApi();
+
+  @override
+  Future<String> prepareFolder() async =>
+      _repo._getOrCreateFolder(await _driveApi);
+
+  @override
+  Future<BackupFileEntity> upload(
+          String folderId, String zipPath, String fileName) async =>
+      _repo._uploadFromFile(await _driveApi, folderId, zipPath, fileName);
+
+  @override
+  Future<void> pruneOldBackups(String folderId) async =>
+      _repo._pruneOldBackups(await _driveApi, folderId);
+}
+
+// ── 正式環境的還原下載來源：Google Drive ──────────────────────────────────────
+//
+// 沿用原本的 _downloadWithRetry（最多重試 3 次、以 metadata 大小校驗完整性）。
+
+class _DriveDownloadSource implements BackupDownloadSource {
+  _DriveDownloadSource(this._repo);
+
+  final BackupRepositoryImpl _repo;
+
+  @override
+  Future<void> download(String fileId, String destPath) async =>
+      _repo._downloadWithRetry(await _repo._getDriveApi(), fileId, destPath);
 }

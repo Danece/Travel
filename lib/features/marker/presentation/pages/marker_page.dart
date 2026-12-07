@@ -7,6 +7,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
@@ -96,8 +97,11 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
     // 若快取還未建立，直接從 provider 讀一次補進去
     if (_allCountries.isEmpty) {
       final snapshot = ref.read(markerNotifierProvider);
+      // 選項為正規化後去重的英文鍵（「台灣」「Taiwan」只出現一次）；
+      // 查詢時由 datasource 把每個鍵展開成所有寫法，兩種寫法的資料都會被找到
       snapshot.whenData(
-        (list) => _allCountries.addAll(list.map((m) => m.country)),
+        (list) => _allCountries
+            .addAll(CountryNormalizer.distinctKeys(list.map((m) => m.country))),
       );
     }
     // 合併快取清單與已選清單，確保已選的國家一定出現
@@ -117,7 +121,8 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
               shrinkWrap: true,
               children: countries.map((c) {
                 return CheckboxListTile(
-                  title: Text(c),
+                  title: Text(
+                      '${countryFlag(c)} ${CountryNormalizer.displayName(c, isEn: l10n.isEn)}'),
                   value: tempSelected.contains(c),
                   onChanged: (checked) {
                     setDialogState(() {
@@ -277,7 +282,9 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
     // 每次資料更新就把出現的國家加入快取（只增不減）
     ref.listen(markerNotifierProvider, (_, next) {
       next.whenData((list) {
-        final incoming = list.map((m) => m.country).toSet();
+        // 正規化後的英文鍵（與國家篩選選項相同）
+        final incoming =
+            CountryNormalizer.distinctKeys(list.map((m) => m.country)).toSet();
         if (!_allCountries.containsAll(incoming)) {
           setState(() => _allCountries.addAll(incoming));
         }

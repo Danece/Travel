@@ -22,8 +22,6 @@ Widget _wrap(Widget child) {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('zh', 'TW'), Locale('en')],
-      // 測試環境缺少 ink_sparkle shader 資源，改用不需 shader 的 splash
-      theme: ThemeData(splashFactory: NoSplash.splashFactory),
       home: child,
     ),
   );

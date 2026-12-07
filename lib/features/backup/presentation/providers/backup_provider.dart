@@ -1,11 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../core/database/database_helper.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
+import '../../../trip/presentation/providers/trip_provider.dart';
 import '../../data/repositories/backup_repository_impl.dart';
+import '../../domain/backup_guards.dart';
 import '../../domain/entities/backup_file_entity.dart';
+import '../../domain/entities/restore_entities.dart';
 import '../../domain/usecases/create_backup.dart';
 import '../../domain/usecases/delete_backup.dart';
 import '../../domain/usecases/get_backup_list.dart';
@@ -55,6 +59,21 @@ class BackupNotifier extends _$BackupNotifier {
 
   // ── 建立備份 ────────────────────────────────────────────────────────────────
 
+  /// 備份前是否需要「目前沒有任何標記」的確認對話框。
+  ///
+  /// 資料庫檔案不存在時回傳 false，不在這裡開啟資料庫（避免建立空 DB），
+  /// 交由 [createBackup] 回報「找不到資料庫，無法備份」。
+  /// 「Drive 上已有備份」以目前頁面上已載入的備份清單為準。
+  Future<bool> needsEmptyBackupConfirmation() async {
+    final markerCount = await DatabaseHelper.instance.markerCountIfExists();
+    if (markerCount == null) return false;
+    final existing = state.valueOrNull ?? const <BackupFileEntity>[];
+    return shouldConfirmEmptyBackup(
+      markerCount: markerCount,
+      existingBackupCount: existing.length,
+    );
+  }
+
   /// 壓縮並上傳至 Drive，成功時回傳 BackupFileEntity（含本機路徑）供 UI 顯示
   Future<BackupFileEntity?> createBackup() async {
     state = const AsyncLoading();
@@ -81,28 +100,53 @@ class BackupNotifier extends _$BackupNotifier {
 
   // ── 還原備份 ────────────────────────────────────────────────────────────────
 
-  /// 下載並還原指定 [fileId] 的備份，成功後刷新地標列表
-  Future<bool> restore(String fileId) async {
+  /// 還原第一階段：下載並驗證 [fileId] 的備份，不動任何正式資料。
+  /// 成功回傳 [PreparedRestore] 供確認對話框使用；失敗時把錯誤放進 state 並回傳 null。
+  Future<PreparedRestore?> prepareRestore(String fileId) async {
+    final previous = state;
     state = const AsyncLoading();
 
-    final result = await AsyncValue.guard<void>(
-      () => RestoreBackup(_repo).call(fileId),
+    final result = await AsyncValue.guard<PreparedRestore>(
+      () => PrepareRestore(_repo).call(fileId),
     );
 
-    if (result is AsyncData) {
-      // 通知地標 Provider 重新從新 DB 讀取資料
+    if (result case AsyncError(:final error, :final stackTrace)) {
+      state = AsyncError(error, stackTrace);
+      return null;
+    }
+    state = previous; // 驗證通過：清單維持原樣，等使用者確認
+    return result.valueOrNull;
+  }
+
+  /// 還原第二階段：使用者確認後套用。成功回傳結果；失敗時錯誤放進 state 並回傳 null。
+  Future<RestoreResult?> applyRestore(PreparedRestore prepared) async {
+    state = const AsyncLoading();
+
+    final result = await AsyncValue.guard<RestoreResult>(
+      () => ApplyRestore(_repo).call(prepared),
+    );
+
+    if (result is AsyncData<RestoreResult>) {
+      // 通知地標與旅程相關 Provider 重新從新 DB 讀取資料
       ref.invalidate(markerNotifierProvider);
-      // 還原後的資料與 Drive 上的備份一致，清除「尚未備份」旗標
-      await PreferencesService.instance.setHasUnbackedChanges(false);
+      invalidateAllTripProviders(ref);
+      // 一般情況還原後的資料與 Drive 上的備份一致 → 清除「尚未備份」旗標；
+      // 若還原的是舊版備份且升級時（v5 國家名稱整合）改動了資料，維持 true
+      await PreferencesService.instance
+          .setHasUnbackedChanges(result.value.hasUnbackedChangesAfterRestore);
       await _refreshList();
-      return true;
+      return result.value;
     }
 
     if (result case AsyncError(:final error, :final stackTrace)) {
       state = AsyncError(error, stackTrace);
     }
-    return false;
+    return null;
   }
+
+  /// 使用者在確認對話框取消：清理暫存，資料不動
+  Future<void> cancelRestore(PreparedRestore prepared) =>
+      CancelRestore(_repo).call(prepared);
 
   // ── 刪除備份 ────────────────────────────────────────────────────────────────
 

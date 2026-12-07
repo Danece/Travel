@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/database/database_snapshot.dart';
+import '../../domain/entities/restore_entities.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../domain/entities/backup_file_entity.dart';
@@ -97,7 +99,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 ),
               ),
               error: (e, _) => _ErrorBanner(
-                  message: e.toString(), l10n: l10n),
+                  message: _errorText(e, l10n), l10n: l10n),
               data: (list) => list.isEmpty
                   ? _EmptyBackupState(l10n: l10n)
                   : _BackupList(
@@ -111,11 +113,33 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
           if (!backupAsync.isLoading && backupAsync.hasError)
             _ErrorBanner(
-                message: backupAsync.error.toString(), l10n: l10n),
+                message: _errorText(backupAsync.error, l10n), l10n: l10n),
         ],
       ),
     );
   }
+
+  /// 已知錯誤轉成當前語系的訊息；其他錯誤維持原本的 toString()
+  static String _errorText(Object? error, AppLocalizations l10n) =>
+      switch (error) {
+        DatabaseMissingException() => l10n.backupDatabaseMissing,
+        RestoreRejectedException(:final reason) => switch (reason) {
+            RestoreRejectReason.databaseMissing =>
+              l10n.restoreRejectDatabaseMissing,
+            RestoreRejectReason.newerVersion => l10n.restoreRejectNewerVersion,
+            RestoreRejectReason.integrityFailed => l10n.restoreRejectIntegrity,
+            RestoreRejectReason.notTravelMarkBackup =>
+              l10n.restoreRejectNotTravelMark,
+            RestoreRejectReason.unsafePath => l10n.restoreRejectUnsafePath,
+          },
+        RestoreFailedException(
+          rolledBack: true,
+          rollbackError: null,
+          :final cause,
+        ) =>
+          l10n.restoreFailedRolledBack('$cause'),
+        _ => error.toString(),
+      };
 
   Future<void> _handleSignIn() async {
     final l10n = AppLocalizations.of(context);
@@ -139,10 +163,18 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   Future<void> _handleBackup() async {
     final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(backupNotifierProvider.notifier);
+
+    // 本機沒有任何標記、但 Drive 上已有備份：先請使用者確認，避免空備份擠掉舊備份
+    if (await notifier.needsEmptyBackupConfirmation()) {
+      if (!mounted) return;
+      final confirmed = await _showEmptyBackupDialog(l10n);
+      if (confirmed != true || !mounted) return;
+    }
+
     setState(() => _isOperating = true);
 
-    final entity =
-        await ref.read(backupNotifierProvider.notifier).createBackup();
+    final entity = await notifier.createBackup();
 
     if (!mounted) return;
     setState(() => _isOperating = false);
@@ -181,28 +213,70 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     }
   }
 
+  /// 還原：先下載並驗證（不動資料）→ 顯示筆數對照讓使用者確認 → 套用或取消
   Future<void> _handleRestore(BackupFileEntity item) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await _showRestoreDialog(item.name, l10n);
-    if (confirmed != true || !mounted) return;
+    final notifier = ref.read(backupNotifierProvider.notifier);
 
+    // 1–3. 下載、解壓、驗證；失敗時錯誤顯示在頁面上的錯誤橫幅
     setState(() => _isOperating = true);
-    final success = await ref
-        .read(backupNotifierProvider.notifier)
-        .restore(item.id);
+    final prepared = await notifier.prepareRestore(item.id);
+    if (!mounted) {
+      if (prepared != null) await notifier.cancelRestore(prepared);
+      return;
+    }
+    setState(() => _isOperating = false);
+    if (prepared == null) return;
+
+    // 4. 確認對話框；取消 → 清理暫存，資料不動
+    final confirmed = await _showRestoreDialog(item.name, prepared, l10n);
+    if (confirmed != true || !mounted) {
+      await notifier.cancelRestore(prepared);
+      return;
+    }
+
+    // 5–10. 套用還原
+    setState(() => _isOperating = true);
+    final result = await notifier.applyRestore(prepared);
 
     if (!mounted) return;
     setState(() => _isOperating = false);
 
-    if (success) {
+    if (result != null) {
+      final message = [
+        l10n.restoreSuccessCount(result.restoredMarkerCount),
+        if (result.missingPhotoCount > 0)
+          l10n.restoreMissingPhotos(result.missingPhotoCount),
+      ].join('\n');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l10n.restoreSuccess),
-          duration: const Duration(seconds: 5),
+          content: Text(message),
+          duration: const Duration(seconds: 6),
         ),
       );
     }
   }
+
+  Future<bool?> _showEmptyBackupDialog(AppLocalizations l10n) =>
+      showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.warning_amber_outlined,
+              size: 40, color: Colors.orange),
+          title: Text(l10n.emptyBackupConfirmTitle),
+          content: Text(l10n.emptyBackupConfirmContent),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.emptyBackupConfirmBtn),
+            ),
+          ],
+        ),
+      );
 
   Future<bool?> _showDeleteDialog(
       String name, AppLocalizations l10n) =>
@@ -227,29 +301,63 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ),
       );
 
+  /// 還原前確認：備份與目前資料的筆數對照；備份標記較少時用警示色提醒
   Future<bool?> _showRestoreDialog(
-      String name, AppLocalizations l10n) =>
+      String name, PreparedRestore prepared, AppLocalizations l10n) =>
       showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          icon: const Icon(Icons.warning_amber_outlined,
-              size: 40, color: Colors.orange),
-          title: Text(l10n.confirmRestore),
-          content: Text(l10n.restoreConfirm(name)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.cancel),
+        builder: (ctx) {
+          final theme = Theme.of(ctx);
+          final fewer = prepared.backupHasFewerMarkers;
+          final countStyle = theme.textTheme.bodyMedium?.copyWith(
+            color: fewer ? theme.colorScheme.error : null,
+            fontWeight: fewer ? FontWeight.w600 : null,
+          );
+          return AlertDialog(
+            icon: const Icon(Icons.warning_amber_outlined,
+                size: 40, color: Colors.orange),
+            title: Text(l10n.confirmRestore),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 12),
+                Text(
+                  l10n.restoreBackupContents(
+                      prepared.backupMarkerCount, prepared.backupTripCount),
+                  style: countStyle,
+                ),
+                Text(
+                  l10n.restoreCurrentContents(
+                      prepared.currentMarkerCount, prepared.currentTripCount),
+                  style: countStyle,
+                ),
+                if (fewer) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.restoreFewerMarkersWarning,
+                    style: countStyle,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text(l10n.restoreReplaceExplanation),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(
-                  backgroundColor:
-                      Theme.of(context).colorScheme.error),
-              child: Text(l10n.confirmRestoreBtn),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: FilledButton.styleFrom(
+                    backgroundColor: theme.colorScheme.error),
+                child: Text(l10n.confirmRestoreBtn),
+              ),
+            ],
+          );
+        },
       );
 }
 

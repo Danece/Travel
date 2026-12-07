@@ -14,6 +14,9 @@ import 'package:travel_mark/features/home/domain/entities/travel_summary_entity.
 import 'package:travel_mark/features/marker/data/datasources/marker_table.dart';
 import 'package:travel_mark/features/marker/domain/entities/marker_entity.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
+import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
+
+import '../trip/support/fake_trip_repository.dart';
 
 // HomePage 的對話框邏輯與 DB 無關；以 overrides 餵入固定資料，
 // 避免 sqflite_common_ffi 在測試環境下與 travelSummaryProvider／
@@ -28,6 +31,10 @@ Widget _wrapHome() {
             lastUpdated: DateTime(2024, 1, 1),
           )),
       markerNotifierProvider.overrideWith(() => _FakeMarkerNotifier()),
+      // 首頁「記一筆」捷徑會讀取旅程；以空清單取代
+      tripListProvider.overrideWith((ref) async => []),
+      // 啟動時的旅程狀態提示會讀取旅程：以空的記憶體 repository 取代
+      tripRepositoryProvider.overrideWithValue(FakeTripRepository()),
     ],
     child: MaterialApp(
       locale: const Locale('zh', 'TW'),
@@ -38,8 +45,6 @@ Widget _wrapHome() {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('zh', 'TW'), Locale('en')],
-      // 測試環境缺少 ink_sparkle shader 資源，改用不需 shader 的 splash
-      theme: ThemeData(splashFactory: NoSplash.splashFactory),
       home: const HomePage(),
     ),
   );
@@ -57,7 +62,7 @@ void main() {
 
   setUp(() async {
     // 每個測試案例都應獨立驗證「首頁開啟時是否提醒」，重置 once-per-session 旗標
-    HomePage.resetBackupReminderForTesting();
+    HomePage.resetStartupDialogsForTesting();
 
     final db = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,

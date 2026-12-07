@@ -129,7 +129,9 @@ class WeatherService {
   /// 代碼來源：https://open-meteo.com/en/docs#weathervariables
   (String, String) _decodeWeatherCode(int code) => switch (code) {
         0 => ('clear', '晴天'),
-        1 || 2 || 3 => ('cloudy', '多雲'),
+        1 || 2 => ('cloudy', '多雲'),
+        3 => ('overcast', '陰天'), // WMO 3 = 陰天（滿天雲），與多雲分開
+
         45 || 48 => ('fog', '霧'),
         51 || 53 || 55 => ('drizzle', '毛毛雨'),
         61 || 63 || 65 => ('rain', '雨天'),

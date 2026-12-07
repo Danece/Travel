@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../trip/presentation/providers/trip_arrival_settings_provider.dart';
+import '../../../trip/presentation/trip_l10n.dart';
 import '../providers/settings_provider.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -168,6 +171,12 @@ class SettingsPage extends ConsumerWidget {
 
               const Divider(indent: 16, endIndent: 16, height: 24),
 
+              // ── 旅程：自動判定到達 ─────────────────────────────────────
+              _SectionHeader(l10n.settingsTripSection),
+              const _TripArrivalSection(),
+
+              const Divider(indent: 16, endIndent: 16, height: 24),
+
               // ── 5. 關於 ────────────────────────────────────────────────
               _SectionHeader(l10n.about),
               _AboutSection(l10n: l10n),
@@ -198,6 +207,52 @@ class SettingsPage extends ConsumerWidget {
 }
 
 // ── 預設國家下拉選單 ──────────────────────────────────────────────────────────────
+
+// ── 旅程：自動判定到達開關與判定距離 ──────────────────────────────────────────
+
+class _TripArrivalSection extends ConsumerWidget {
+  const _TripArrivalSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final settings =
+        ref.watch(tripArrivalSettingsProvider).valueOrNull ??
+            const TripArrivalSettings();
+    final notifier = ref.read(tripArrivalSettingsProvider.notifier);
+
+    return Column(
+      children: [
+        SwitchListTile(
+          key: const ValueKey('settings-auto-arrival'),
+          secondary: const Icon(Icons.where_to_vote_outlined),
+          title: Text(l10n.settingsAutoArrival),
+          subtitle: Text(l10n.settingsAutoArrivalSubtitle),
+          value: settings.enabled,
+          onChanged: notifier.setEnabled,
+        ),
+        ListTile(
+          leading: const Icon(Icons.social_distance_outlined),
+          title: Text(l10n.settingsArrivalDistance),
+          // 自動判定關閉時距離仍可調整（「重新比對標記」也會使用）
+          trailing: DropdownButton<int>(
+            key: const ValueKey('settings-arrival-distance'),
+            value: settings.thresholdMeters,
+            underline: const SizedBox.shrink(),
+            items: [
+              for (final m in PreferencesService.arrivalThresholdOptions)
+                DropdownMenuItem(
+                    value: m, child: Text(l10n.settingsArrivalMeters(m))),
+            ],
+            onChanged: (m) {
+              if (m != null) notifier.setThresholdMeters(m);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _DefaultCountryDropdown extends StatelessWidget {
   const _DefaultCountryDropdown({

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/place_search_service.dart';
+
 class AppLocalizations {
   AppLocalizations(this.locale);
   final Locale locale;
@@ -53,6 +55,41 @@ class AppLocalizations {
   String get ratingDistrib => isEn ? 'Rating Distribution' : '評分分佈';
   String get categoryDistrib => isEn ? 'Category Distribution' : '標記種類分佈';
   String recordCount(int n) => isEn ? '$n records' : '$n 筆';
+  // 地圖選點：地點搜尋
+  String get placeSearchHint => isEn ? 'Search for a place' : '輸入地點名稱搜尋';
+  String get placeSearchNoResult =>
+      isEn ? 'No matching places found' : '找不到符合的地點';
+  String get placeSearchFailed => isEn
+      ? 'Search failed. Check your connection and try again.'
+      : '搜尋失敗，請確認網路連線後再試';
+  String get placeSearchClear => isEn ? 'Clear' : '清除';
+
+  /// 搜尋次數已達上限（limit 為 0 表示 Google Cloud 端配額已用完）
+  String placeSearchQuota(PlaceSearchQuotaExceeded e) {
+    if (e.limit == 0) {
+      return isEn
+          ? 'Search quota for today is used up. Please try again tomorrow.'
+          : '今日搜尋額度已用完，請明天再試';
+    }
+    if (e.daily) {
+      return isEn
+          ? 'Daily search limit (${e.limit}) reached. Please try again tomorrow.'
+          : '今日搜尋次數已達上限（${e.limit} 次），請明天再試';
+    }
+    return isEn
+        ? 'Monthly search limit (${e.limit}) reached. Available again next month.'
+        : '本月搜尋次數已達上限（${e.limit} 次），下個月恢復';
+  }
+  // 統計概覽（新版）
+  String get statsUnitRecords => isEn ? 'footprints' : '筆足跡';
+  String statsAcrossCountries(int n) =>
+      isEn ? 'across $n ${n == 1 ? 'country' : 'countries'}' : '遍及 $n 個國家';
+  String get statsOthers => isEn ? 'Others' : '其他';
+  String statsShare(int pct) => isEn ? '$pct% of all' : '佔全部 $pct%';
+  String statsRatedCount(int n) => isEn ? '$n rated' : '$n 筆評分';
+  String get statsEmptyHint => isEn
+      ? 'Add your first footprint to see your travel stats'
+      : '新增第一筆足跡，這裡就會出現你的旅行統計';
 
   // ── Marker list page ──────────────────────────────────────────────────────
   String get markerPageTitle => isEn ? 'Travel Markers' : '旅遊地標';
@@ -178,6 +215,23 @@ class AppLocalizations {
       ? "You have new or changed data, and it's been $days day${days == 1 ? '' : 's'} since your last backup. We recommend backing up now."
       : '你已有新增或修改的資料，距離上次備份已經 $days 天了。建議立即備份以避免資料遺失。';
   String get backupReminderLater => isEn ? 'Remind Me Later' : '稍後提醒';
+
+  // ── v5 國家名稱整合摘要 ────────────────────────────────────────────────────
+  String countryMigrationTitle(int markers) => isEn
+      ? 'Country names unified: $markers markers'
+      : '已整合國家名稱：共 $markers 筆標記';
+  String countryMigrationLine(String from, String to, int count) => isEn
+      ? '"$from" → $to: $count'
+      : '「$from」→ $to：$count 筆';
+  String countryMigrationTrips(int count) => isEn
+      ? 'Trips: $count updated'
+      : '旅程：$count 筆已整合';
+  String get countryMigrationUnrecognizedHeader => isEn
+      ? 'These country names could not be recognized and were left unchanged:'
+      : '以下國家名稱無法辨識，已保持原樣：';
+  String countryMigrationUnrecognizedLine(String name, int count) =>
+      isEn ? '$name ($count)' : '$name（$count 筆）';
+  String get countryMigrationBlankName => isEn ? '(blank)' : '（空白）';
   String get backupReminderNow => isEn ? 'Backup Now' : '立即備份';
 
   // ── Last backup status（備份頁上次備份狀態）───────────────────────────────────
@@ -209,6 +263,48 @@ class AppLocalizations {
   String backupDoneWithPath(String name, String path) =>
       isEn ? 'Saved to $path\nUploaded to Google Drive: $name'
            : '已儲存至 $path\n並同步至 Google Drive：$name';
+  // ── 安全還原 ──────────────────────────────────────────────────────────────
+  String restoreBackupContents(int markers, int trips) => isEn
+      ? 'Backup: $markers markers, $trips trips'
+      : '備份內容：$markers 筆標記、$trips 趟旅程';
+  String restoreCurrentContents(int markers, int trips) => isEn
+      ? 'Current: $markers markers, $trips trips'
+      : '目前資料：$markers 筆標記、$trips 趟旅程';
+  String get restoreFewerMarkersWarning =>
+      isEn ? 'The backup has fewer markers than you have now' : '備份的標記比目前少';
+  String get restoreReplaceExplanation => isEn
+      ? 'Restoring replaces all current data with the backup. Data that exists now but not in the backup will not be kept. A safety copy is saved automatically before restoring.'
+      : '還原會以備份取代目前的全部資料。目前有、但備份沒有的資料將不會保留。還原前會自動保留一份保險副本。';
+  String restoreSuccessCount(int markers) => isEn
+      ? 'Restore successful: $markers markers restored'
+      : '還原成功！已還原 $markers 筆標記';
+  String restoreMissingPhotos(int count) => isEn
+      ? '$count photo files are not in the backup'
+      : '有 $count 張照片檔案不在備份中';
+  String get restoreRejectDatabaseMissing =>
+      isEn ? 'No database found in the backup' : '備份檔中找不到資料庫';
+  String get restoreRejectNewerVersion => isEn
+      ? 'This backup is from a newer version. Please update the app first.'
+      : '此備份來自較新版本，請先更新 App';
+  String get restoreRejectIntegrity => isEn
+      ? 'The backup database is corrupted and cannot be restored'
+      : '備份資料庫已損毀，無法還原';
+  String get restoreRejectNotTravelMark =>
+      isEn ? 'This is not a valid TravelMark backup' : '這不是有效的 TravelMark 備份';
+  String get restoreRejectUnsafePath => isEn
+      ? 'The backup contains unsafe file paths and was rejected'
+      : '備份檔包含不安全的檔案路徑，已拒絕還原';
+  String restoreFailedRolledBack(String cause) => isEn
+      ? 'Restore failed. Your previous data has been restored. ($cause)'
+      : '還原失敗，已回復到還原前的資料（$cause）';
+
+  String get backupDatabaseMissing =>
+      isEn ? 'Database not found. Unable to back up.' : '找不到資料庫，無法備份';
+  String get emptyBackupConfirmTitle => isEn ? 'No Markers' : '沒有任何標記';
+  String get emptyBackupConfirmContent => isEn
+      ? 'You currently have no markers. Back up anyway?\nThis backup may replace an older backup.'
+      : '目前沒有任何標記，確定要備份嗎？\n此備份可能取代較舊的備份';
+  String get emptyBackupConfirmBtn => isEn ? 'Back Up Anyway' : '仍要備份';
   String get deleteFailed => isEn ? 'Delete failed, please try again' : '刪除失敗，請重試';
   String get restoreSuccess => isEn ? 'Restore successful! All marker data updated' : '還原成功！所有地標資料已更新';
   String get signInCancelled => isEn ? 'Google sign-in cancelled or failed, please try again' : 'Google 登入取消或失敗，請重試';
