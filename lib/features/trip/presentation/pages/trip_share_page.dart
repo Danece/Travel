@@ -1,14 +1,20 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/services/share_service.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/services/trip_share_data.dart';
+import '../../domain/services/trip_share_paging.dart';
 import '../providers/trip_provider.dart';
 import '../providers/trip_share_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_share_text.dart';
+import '../widgets/trip_share_card.dart';
 import '../widgets/trip_widgets.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -16,26 +22,65 @@ import '../widgets/trip_widgets.dart';
 // ══════════════════════════════════════════════════════════════════════════════
 //
 // - 模式：行程規劃版 / 旅後回顧版（旅程尚未完成時回顧版仍可選，但提示尚未結束）
-// - 開關：顯示花費（預設關閉）、顯示到達狀態（預設開啟）
-// - 預覽：簡單文字版面，依天列出停靠點；圖片 / PDF 版面於之後的批次製作
-// - 「分享」目前送出與預覽相同的純文字；旅程沒有停靠點時停用並提示
+// - 開關：顯示花費（預設關閉）、顯示到達狀態（預設開啟；圖片只在回顧版顯示狀態）
+// - 預覽：實際的分享卡片（TripShareCardWidget），可左右滑動切換；
+//   超過 6 張時提示「行程較長，將產生 N 張圖片」
+// - 動作：
+//   「分享圖片」：全部卡片渲染成 PNG，一次用 share_plus 分享（travel_trip_1.png 起）
+//   「儲存到相簿」：逐張用 gal 存入
+//   「分享文字」：次要選項，送出批次 1 的純文字版面
+// - 旅程沒有停靠點時，三個動作都停用並提示
 // 只讀取資料，不寫入任何資料。
 
-/// 分享文字的送出方式；測試時可替換
+/// 純文字的送出方式；測試時可替換
 typedef TripShareSender = Future<void> Function(String text, String subject);
 
-Future<void> _systemShare(String text, String subject) =>
+/// 多張圖片的分享方式；測試時可替換
+typedef TripShareImagesSender = Future<void> Function(
+    List<Uint8List> images, String subject);
+
+/// 單張圖片存入相簿，回傳是否成功；測試時可替換
+typedef TripShareImageSaver = Future<bool> Function(
+    Uint8List bytes, String name);
+
+/// 把一張卡片渲染成 PNG；測試時可替換（測試環境無法真的截圖）
+typedef TripShareCardRenderer = Future<Uint8List> Function(Widget card);
+
+Future<void> _systemShareText(String text, String subject) =>
     SharePlus.instance.share(ShareParams(text: text, subject: subject));
+
+Future<void> _systemShareImages(List<Uint8List> images, String subject) =>
+    ShareService.shareImages(images, title: subject);
+
+Future<bool> _galSave(Uint8List bytes, String name) =>
+    ShareService.saveToGallery(bytes, name: name);
+
+/// 沿用標記分享卡的 screenshot 套件與 3 倍像素比。
+/// 預覽用的是可滑動的 PageView 式切換，未顯示的卡片不會被繪製，
+/// 因此改用同套件的 captureFromLongWidget 在畫面外逐張渲染（高度依內容）。
+/// 卡片本身已固定寬度、配色、字級縮放，不依賴外部 Theme / Localizations。
+Future<Uint8List> _screenshotCard(Widget card) =>
+    ScreenshotController().captureFromLongWidget(
+      card,
+      pixelRatio: 3.0,
+      delay: const Duration(milliseconds: 80),
+    );
 
 class TripSharePage extends ConsumerStatefulWidget {
   const TripSharePage({
     super.key,
     required this.tripId,
-    this.send = _systemShare,
+    this.send = _systemShareText,
+    this.shareImages = _systemShareImages,
+    this.saveImage = _galSave,
+    this.renderCard = _screenshotCard,
   });
 
   final String tripId;
   final TripShareSender send;
+  final TripShareImagesSender shareImages;
+  final TripShareImageSaver saveImage;
+  final TripShareCardRenderer renderCard;
 
   @override
   ConsumerState<TripSharePage> createState() => _TripSharePageState();
@@ -47,6 +92,12 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
   bool _showExpenses = false;
   bool _showArrival = true;
 
+  /// 預覽目前顯示第幾張（0 起算）
+  int _cardIndex = 0;
+
+  /// 正在產生圖片 / 分享 / 儲存
+  bool _busy = false;
+
   /// 最近一次讀到的資料（重新讀取期間沿用）
   TripShareData? _lastData;
 
@@ -56,16 +107,69 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
           ? TripShareMode.recap
           : TripShareMode.plan);
 
-  Future<void> _share(List<TripShareLine> lines, String tripName) async {
+  /// 依目前選項建立所有卡片
+  List<TripShareCardWidget> _cards(TripShareData data,
+      List<TripShareCardPage> pages, AppLocalizations l10n) {
+    final mode = _effectiveMode(data);
+    return [
+      for (final p in pages)
+        TripShareCardWidget(
+          key: ValueKey('share-card-${p.index}'),
+          data: data,
+          page: p,
+          l10n: l10n,
+          mode: mode,
+          showArrival: _showArrival,
+          showExpenses: _showExpenses,
+        ),
+    ];
+  }
+
+  /// 執行動作期間鎖住按鈕；失敗時顯示 SnackBar
+  Future<void> _run(Future<void> Function() action) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
     try {
-      await widget.send(tripShareText(lines), tripName);
+      await action();
     } catch (e) {
-      messenger.showSnackBar(
-          SnackBar(content: Text('${l10n.shareFailed}：$e')));
+      messenger.showSnackBar(SnackBar(content: Text('${l10n.shareFailed}：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<List<Uint8List>> _renderAll(List<TripShareCardWidget> cards) async => [
+        for (final c in cards) await widget.renderCard(c),
+      ];
+
+  Future<void> _shareImages(List<TripShareCardWidget> cards, String subject) =>
+      _run(() async {
+        final images = await _renderAll(cards);
+        await widget.shareImages(images, subject);
+      });
+
+  Future<void> _saveImages(List<TripShareCardWidget> cards) => _run(() async {
+        final l10n = AppLocalizations.of(context);
+        final messenger = ScaffoldMessenger.of(context);
+        final images = await _renderAll(cards);
+        // 時間戳避免和之前存過的同名；同一批依序 _1、_2…
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        var saved = 0;
+        for (final (i, bytes) in images.indexed) {
+          if (await widget.saveImage(bytes, 'travel_trip_${stamp}_${i + 1}')) {
+            saved++;
+          }
+        }
+        messenger.showSnackBar(SnackBar(
+          content: Text(saved == images.length
+              ? l10n.shareSaved(saved)
+              : l10n.shareSaveFailed),
+        ));
+      });
+
+  Future<void> _shareText(List<TripShareLine> lines, String subject) =>
+      _run(() => widget.send(tripShareText(lines), subject));
 
   @override
   Widget build(BuildContext context) {
@@ -100,11 +204,15 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
     );
   }
 
-  Widget _content(BuildContext context, AppLocalizations l10n, TripShareData data) {
+  Widget _content(
+      BuildContext context, AppLocalizations l10n, TripShareData data) {
     final mode = _effectiveMode(data);
-    final lines = buildTripShareLines(data, l10n,
-        mode: mode, showArrival: _showArrival, showExpenses: _showExpenses);
+    final pages = paginateTripShare(data);
+    final cards = _cards(data, pages, l10n);
+    // 張數變少時（例如切換選項）把目前位置夾回範圍內
+    final index = _cardIndex.clamp(0, cards.length - 1);
     final scheme = Theme.of(context).colorScheme;
+    final canShare = data.hasStops && !_busy;
 
     return Column(
       children: [
@@ -131,19 +239,10 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
               // 回顧版但旅程尚未完成：仍可選，提示內容可能不完整
               if (mode == TripShareMode.recap &&
                   data.tripStatus != TripStatus.done)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    key: const ValueKey('share-recap-warning'),
-                    children: [
-                      Icon(Icons.info_outline, size: 18, color: scheme.tertiary),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(l10n.shareRecapNotEnded,
-                            style: TextStyle(color: scheme.tertiary)),
-                      ),
-                    ],
-                  ),
+                _Hint(
+                  key: const ValueKey('share-recap-warning'),
+                  text: l10n.shareRecapNotEnded,
+                  color: scheme.tertiary,
                 ),
               const SizedBox(height: 4),
 
@@ -161,6 +260,10 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.where_to_vote_outlined),
                 title: Text(l10n.shareShowArrival),
+                // 規劃版圖片不畫到達狀態（只影響「分享文字」），說明一下
+                subtitle: mode == TripShareMode.plan
+                    ? Text(l10n.shareArrivalRecapOnly)
+                    : null,
                 value: _showArrival,
                 onChanged: (v) => setState(() => _showArrival = v),
               ),
@@ -169,17 +272,27 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
               // ── 預覽 ──────────────────────────────────────────────────
               Text(l10n.sharePreview,
                   style: Theme.of(context).textTheme.titleSmall),
+              if (cards.length > kTripShareLongTripCards)
+                _Hint(
+                  key: const ValueKey('share-long-trip'),
+                  text: l10n.shareLongTrip(cards.length),
+                  color: scheme.tertiary,
+                ),
               const SizedBox(height: 8),
-              _PreviewCard(lines: lines),
+              _CardCarousel(
+                cards: cards,
+                index: index,
+                onChanged: (i) => setState(() => _cardIndex = i),
+              ),
             ],
           ),
         ),
 
-        // ── 分享按鈕：沒有停靠點時停用並提示 ───────────────────────────
+        // ── 動作：沒有停靠點時停用並提示 ───────────────────────────────
         SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,15 +307,52 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                   ),
-                FilledButton.icon(
-                  key: const ValueKey('share-button'),
-                  onPressed: data.hasStops
-                      ? () => _share(lines, data.tripName)
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('share-save-button'),
+                        onPressed: canShare ? () => _saveImages(cards) : null,
+                        icon: const Icon(Icons.download_outlined),
+                        label: Text(l10n.shareSaveImages),
+                        style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const ValueKey('share-button'),
+                        onPressed: canShare
+                            ? () => _shareImages(cards, data.tripName)
+                            : null,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.ios_share),
+                        label: Text(l10n.shareImages),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48)),
+                      ),
+                    ),
+                  ],
+                ),
+                // 次要選項：純文字（批次 1 的文字版面）
+                TextButton.icon(
+                  key: const ValueKey('share-text-button'),
+                  onPressed: canShare
+                      ? () => _shareText(
+                          buildTripShareLines(data, l10n,
+                              mode: mode,
+                              showArrival: _showArrival,
+                              showExpenses: _showExpenses),
+                          data.tripName)
                       : null,
-                  icon: const Icon(Icons.ios_share),
-                  label: Text(l10n.shareButton),
-                  style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48)),
+                  icon: const Icon(Icons.notes_outlined, size: 18),
+                  label: Text(l10n.shareAsText),
                 ),
               ],
             ),
@@ -213,64 +363,117 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
   }
 }
 
-/// 文字版面預覽：固定淺色底，接近之後分享出去的樣子
-class _PreviewCard extends StatelessWidget {
-  const _PreviewCard({required this.lines});
+/// 一行小提示（圖示 + 文字）
+class _Hint extends StatelessWidget {
+  const _Hint({super.key, required this.text, required this.color});
 
-  final List<TripShareLine> lines;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, size: 18, color: color),
+            const SizedBox(width: 6),
+            Expanded(child: Text(text, style: TextStyle(color: color))),
+          ],
+        ),
+      );
+}
+
+/// 卡片預覽：一次顯示一張，左右滑動（或點兩側箭頭、下方圓點）切換。
+///
+/// 卡片高度依內容而定，放在可捲動的頁面中，因此不用固定高度的 PageView，
+/// 改以水平拖曳手勢切換；寬度不足 360dp 時等比縮小。
+class _CardCarousel extends StatelessWidget {
+  const _CardCarousel({
+    required this.cards,
+    required this.index,
+    required this.onChanged,
+  });
+
+  final List<Widget> cards;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  void _go(int i) {
+    if (i >= 0 && i < cards.length && i != index) onChanged(i);
+  }
 
   @override
   Widget build(BuildContext context) {
-    const ink = Color(0xFF1F2937);
-    const muted = Color(0xFF6B7280);
-    const accent = Color(0xFF00796B); // 與分享卡品牌色一致（Teal 700）
+    final scheme = Theme.of(context).colorScheme;
+    final multi = cards.length > 1;
 
-    Widget line(TripShareLine l) {
-      switch (l.kind) {
-        case TripShareLineKind.title:
-          return Text(l.text,
-              style: const TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w700, color: ink));
-        case TripShareLineKind.subtitle:
-          return Text(l.text, style: const TextStyle(color: muted));
-        case TripShareLineKind.summary:
-          return Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(l.text,
-                style: const TextStyle(
-                    color: accent, fontWeight: FontWeight.w600)),
-          );
-        case TripShareLineKind.day:
-        case TripShareLineKind.section:
-          return Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 2),
-            child: Text(l.text,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, color: accent)),
-          );
-        case TripShareLineKind.empty:
-          return Text(l.text, style: const TextStyle(color: muted));
-        case TripShareLineKind.stop:
-        case TripShareLineKind.item:
-          return Padding(
-            padding: const EdgeInsets.only(left: 8, top: 2),
-            child: Text(l.text, style: const TextStyle(color: ink)),
-          );
-      }
-    }
-
-    return Container(
+    return Column(
       key: const ValueKey('share-preview'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFAF7),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [for (final l in lines) line(l)],
-      ),
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // 向左滑 → 下一張；向右滑 → 上一張
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v < -100) _go(index + 1);
+            if (v > 100) _go(index - 1);
+          },
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE7ECEB), // 固定淺灰底，襯出白色卡片
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: cards[index],
+              ),
+            ),
+          ),
+        ),
+        if (multi)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  key: const ValueKey('share-prev'),
+                  onPressed: index > 0 ? () => _go(index - 1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                // 張數多時圓點會放不下，改顯示「3 / 12」
+                if (cards.length > 8)
+                  Text('${index + 1} / ${cards.length}',
+                      key: const ValueKey('share-page-label'))
+                else
+                  for (var i = 0; i < cards.length; i++)
+                    GestureDetector(
+                      onTap: () => _go(i),
+                      child: Container(
+                        width: i == index ? 16 : 7,
+                        height: 7,
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          color: i == index
+                              ? scheme.primary
+                              : scheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                IconButton(
+                  key: const ValueKey('share-next'),
+                  onPressed:
+                      index < cards.length - 1 ? () => _go(index + 1) : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

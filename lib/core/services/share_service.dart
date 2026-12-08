@@ -53,4 +53,19 @@ class ShareService {
       ),
     );
   }
+
+  /// 一次分享多張圖片（旅程分享卡）。
+  ///
+  /// 檔名依序為 `{prefix}_1.png`、`{prefix}_2.png`…（1 起算）。
+  static Future<void> shareImages(
+    List<Uint8List> images, {
+    String title = 'Travel Mark',
+    String prefix = 'travel_trip',
+  }) async {
+    final files = [
+      for (final (i, bytes) in images.indexed)
+        XFile.fromData(bytes, mimeType: 'image/png', name: '${prefix}_${i + 1}.png'),
+    ];
+    await SharePlus.instance.share(ShareParams(files: files, text: title));
+  }
 }

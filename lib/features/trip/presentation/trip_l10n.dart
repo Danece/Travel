@@ -252,6 +252,33 @@ extension TripL10n on AppLocalizations {
   String get shareNoExpenses => isEn ? 'No expenses recorded' : '沒有記錄花費';
   String get shareFailed => isEn ? 'Failed to share' : '分享失敗';
 
+  // ── 旅程分享：圖片卡片 ──────────────────────────────────────────────────
+  String get shareCardContinued => isEn ? ' (cont.)' : '（續）';
+  String shareCardCompletion(int arrived, int total, int percent) => isEn
+      ? '$arrived/$total visited · $percent%'
+      : '$arrived/$total 達成・$percent%';
+
+  /// 卡片上的到達狀態（未到達用「未到達」，與停靠點列表的「待前往」區分：回顧時語意較貼切）
+  String shareCardStatus(StopStatus s) => switch (s) {
+        StopStatus.arrived => isEn ? 'Arrived' : '已到達',
+        StopStatus.skipped => isEn ? 'Skipped' : '略過',
+        StopStatus.pending => isEn ? 'Not visited' : '未到達',
+      };
+  String get shareCardExpenses => isEn ? 'Spending' : '花費';
+  String shareCardPage(int page, int total) => '$page / $total';
+  String shareLongTrip(int n) =>
+      isEn ? 'Long trip: $n images will be created' : '行程較長，將產生 $n 張圖片';
+  String get shareArrivalRecapOnly => isEn
+      ? 'Images show arrival status only in Recap'
+      : '圖片只在旅後回顧版顯示到達狀態';
+  String get shareImages => isEn ? 'Share images' : '分享圖片';
+  String get shareSaveImages => isEn ? 'Save to gallery' : '儲存到相簿';
+  String get shareAsText => isEn ? 'Share as text' : '分享文字';
+  String shareSaved(int n) =>
+      isEn ? 'Saved $n image(s) to gallery' : '已儲存 $n 張圖片到相簿';
+  String get shareSaveFailed =>
+      isEn ? 'Failed to save. Check gallery permission' : '儲存失敗，請確認相簿權限';
+
   // ── 設定頁：旅程 ────────────────────────────────────────────────────────
   String get settingsTripSection => isEn ? 'Trips' : '旅程';
   String get settingsAutoArrival =>
