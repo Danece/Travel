@@ -226,6 +226,32 @@ extension TripL10n on AppLocalizations {
       : (isEn ? '$arrived / $planned arrived' : '已到達 $arrived / $planned');
   String get summaryLoadFailed => isEn ? 'Failed to load' : '載入失敗';
 
+  // ── 旅程分享 ────────────────────────────────────────────────────────────
+  String get shareMenu => isEn ? 'Share' : '分享';
+  String get shareTitle => isEn ? 'Share trip' : '分享旅程';
+  String get shareModePlan => isEn ? 'Itinerary' : '行程規劃版';
+  String get shareModeRecap => isEn ? 'Recap' : '旅後回顧版';
+  String get shareRecapNotEnded => isEn
+      ? 'This trip hasn\'t ended yet, so the recap may be incomplete'
+      : '旅程尚未結束，回顧內容可能不完整';
+  String get shareShowExpenses => isEn ? 'Show expenses' : '顯示花費';
+  String get shareShowArrival => isEn ? 'Show arrival status' : '顯示到達狀態';
+  String get sharePreview => isEn ? 'Preview' : '預覽';
+  String get shareButton => isEn ? 'Share' : '分享';
+  String get shareNoStops => isEn
+      ? 'This trip has no stops yet, so there is nothing to share'
+      : '這趟旅程還沒有停靠點，無法分享';
+  String get shareDayEmpty => isEn ? '(Nothing planned)' : '（未安排）';
+  String shareDayCount(int n) => isEn ? '$n days' : '共 $n 天';
+  String shareCompletion(int percent, int arrived, int total) => isEn
+      ? 'Completion $percent% ($arrived / $total)'
+      : '達成率 $percent%（$arrived / $total）';
+  String get shareCompletionNone =>
+      isEn ? 'Completion: nothing to count' : '達成率：沒有可計算的地點';
+  String get shareExpenseTotal => isEn ? 'Total spent' : '總花費';
+  String get shareNoExpenses => isEn ? 'No expenses recorded' : '沒有記錄花費';
+  String get shareFailed => isEn ? 'Failed to share' : '分享失敗';
+
   // ── 設定頁：旅程 ────────────────────────────────────────────────────────
   String get settingsTripSection => isEn ? 'Trips' : '旅程';
   String get settingsAutoArrival =>

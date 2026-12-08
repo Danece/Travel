@@ -34,11 +34,12 @@ import 'stop_edit_page.dart';
 // - 底部：「從地圖新增」「選已有標記」，都加入「目前選中的 Day」
 // - 地點列顯示狀態標籤；點標籤開啟底部選單手動切換（已到達 / 略過 / 待前往）
 // - 右上角選單「重新比對標記」：預覽配對結果，勾選確認後才寫入
+// - 右上角選單「分享」：開啟旅程分享預覽頁
 // - 常駐浮動按鈕「記一筆」；Day 分頁之後的「花費」分頁列出花費與預算進度；
 //   地點列顯示該地點的花費小計
 
 /// 右上角「更多」選單的項目
-enum _TripMenuAction { edit, summary, rematch, delete }
+enum _TripMenuAction { edit, summary, share, rematch, delete }
 
 class TripDetailPage extends ConsumerStatefulWidget {
   const TripDetailPage({
@@ -145,6 +146,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 _TripMenuAction.edit => context.push('/trips/$tripId/edit'),
                 _TripMenuAction.summary =>
                   context.push('/trips/$tripId/summary'),
+                _TripMenuAction.share => context.push('/trips/$tripId/share'),
                 _TripMenuAction.rematch => _rematch(),
                 _TripMenuAction.delete => _delete(trip),
               },
@@ -162,6 +164,14 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   child: ListTile(
                     leading: const Icon(Icons.insights_outlined),
                     title: Text(l10n.summaryMenu),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _TripMenuAction.share,
+                  child: ListTile(
+                    leading: const Icon(Icons.ios_share),
+                    title: Text(l10n.shareMenu),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),

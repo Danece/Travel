@@ -15,6 +15,7 @@ import '../../features/timeline/presentation/pages/timeline_page.dart';
 import '../../features/trip/presentation/pages/trip_detail_page.dart';
 import '../../features/trip/presentation/pages/trip_form_page.dart';
 import '../../features/trip/presentation/pages/trip_list_page.dart';
+import '../../features/trip/presentation/pages/trip_share_page.dart';
 import '../../features/trip/presentation/pages/trip_summary_page.dart';
 
 part 'app_router.g.dart';
@@ -90,6 +91,7 @@ GoRouter appRouter(AppRouterRef ref) {
       //   /trips/:id       → 旅程詳情
       //   /trips/:id/edit  → 編輯旅程
       //   /trips/:id/summary → 旅後總結
+      //   /trips/:id/share   → 旅程分享預覽
       GoRoute(
         path: '/trips',
         builder: (_, __) => const TripListPage(),
@@ -110,6 +112,12 @@ GoRouter appRouter(AppRouterRef ref) {
                 path: 'summary',
                 builder: (_, state) =>
                     TripSummaryPage(tripId: state.pathParameters['id']!),
+              ),
+              // 旅程分享預覽（只讀取）
+              GoRoute(
+                path: 'share',
+                builder: (_, state) =>
+                    TripSharePage(tripId: state.pathParameters['id']!),
               ),
             ],
           ),
