@@ -8,6 +8,7 @@
 // - 沒有停靠點：三個動作都停用並提示
 // - 只讀取不寫入
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -22,6 +23,7 @@ import 'package:travel_mark/features/trip/presentation/pages/trip_detail_page.da
 import 'package:travel_mark/features/trip/presentation/pages/trip_share_page.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_arrival_coordinator.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
+import 'package:travel_mark/features/trip/presentation/utils/trip_share_text.dart';
 import 'package:travel_mark/features/trip/presentation/widgets/trip_share_card.dart';
 
 import 'support/fake_trip_repository.dart';
@@ -32,6 +34,12 @@ void main() {
   late List<(int, String)> sharedImages; // (張數, 主旨)
   late List<String> savedNames;
   late int rendered;
+  // PDF：每次產生時的選項（模式, 到達狀態, 花費）、送出的（位元組數, 主旨）
+  late List<(TripShareMode, bool, bool, bool)> pdfMade;
+  late List<(int, String)> pdfShared;
+  // 不為 null 時，產生 PDF 會等到它完成（用來檢查進度顯示）
+  Completer<void>? pdfGate;
+  Object? pdfError;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -40,6 +48,10 @@ void main() {
     sharedImages = [];
     savedNames = [];
     rendered = 0;
+    pdfMade = [];
+    pdfShared = [];
+    pdfGate = null;
+    pdfError = null;
     repo.trips['t'] = testTrip('t', name: '東京五日遊');
     repo.stops
       ..['a'] = testStop('a', 't', 0, status: StopStatus.arrived, order: 0)
@@ -82,6 +94,22 @@ void main() {
                   rendered++;
                   return Uint8List.fromList([rendered]);
                 },
+                makePdf: (data, l10n,
+                    {required mode,
+                    required showArrival,
+                    required showExpenses}) async {
+                  pdfMade.add((
+                    mode,
+                    showArrival,
+                    showExpenses,
+                    data.expenses != null,
+                  ));
+                  await pdfGate?.future;
+                  if (pdfError != null) throw pdfError!;
+                  return Uint8List.fromList([1, 2, 3]);
+                },
+                sharePdf: (pdf, subject) async =>
+                    pdfShared.add((pdf.length, subject)),
               ),
             ),
           ],
@@ -247,7 +275,64 @@ void main() {
             .widget<TextButton>(find.byKey(const ValueKey('share-text-button')))
             .onPressed,
         isNull);
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('share-pdf-button')))
+            .onPressed,
+        isNull);
     expect(find.text('這趟旅程還沒有停靠點，無法分享'), findsOneWidget);
     expect(inPreview('（未安排）'), findsNWidgets(3));
+  });
+
+  testWidgets('分享 PDF：依目前選項產生並送出；產生中顯示進度、按鈕停用', (tester) async {
+    pdfGate = Completer<void>();
+    await pump(tester);
+    expect(find.text('分享 PDF'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('share-pdf-button')));
+    await tester.pump();
+    // 產生中：顯示進度，所有動作停用
+    expect(find.text('正在產生 PDF…'), findsOneWidget);
+    expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('share-button')))
+            .onPressed,
+        isNull);
+    expect(pdfShared, isEmpty);
+
+    pdfGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('正在產生 PDF…'), findsNothing);
+    // 規劃版、到達狀態開、花費關（資料也不含花費）
+    expect(pdfMade.single, (TripShareMode.plan, true, false, false));
+    expect(pdfShared.single, (3, '東京五日遊'));
+    expect(repo.statusWrites, isEmpty);
+  });
+
+  testWidgets('分享 PDF：回顧版且開啟花費時，選項一併傳入', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('旅後回顧版'));
+    await tester.tap(find.byKey(const ValueKey('share-show-expenses')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('share-pdf-button')));
+    await tester.pumpAndSettle();
+    expect(pdfMade.single, (TripShareMode.recap, true, true, true));
+  });
+
+  testWidgets('分享 PDF 失敗：顯示友善訊息，不顯示錯誤細節，按鈕恢復', (tester) async {
+    pdfError = StateError('font parse failed');
+    await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('share-pdf-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('無法產生 PDF，請稍後再試'), findsOneWidget);
+    expect(find.textContaining('font parse failed'), findsNothing);
+    expect(pdfShared, isEmpty);
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('share-pdf-button')))
+            .onPressed,
+        isNotNull);
   });
 }

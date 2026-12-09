@@ -274,6 +274,13 @@ extension TripL10n on AppLocalizations {
   String get shareImages => isEn ? 'Share images' : '分享圖片';
   String get shareSaveImages => isEn ? 'Save to gallery' : '儲存到相簿';
   String get shareAsText => isEn ? 'Share as text' : '分享文字';
+  String get sharePdf => isEn ? 'Share PDF' : '分享 PDF';
+  String get sharePdfGenerating =>
+      isEn ? 'Creating PDF…' : '正在產生 PDF…';
+  String get shareWorking => isEn ? 'Working…' : '處理中…';
+  String get sharePdfFailed => isEn
+      ? 'Couldn\'t create the PDF. Please try again later'
+      : '無法產生 PDF，請稍後再試';
   String shareSaved(int n) =>
       isEn ? 'Saved $n image(s) to gallery' : '已儲存 $n 張圖片到相簿';
   String get shareSaveFailed =>

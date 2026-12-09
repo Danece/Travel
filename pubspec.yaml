@@ -70,6 +70,9 @@ dependencies:
   share_plus: ^12.0.2
   gal: ^2.3.2
 
+  # PDF 產出（旅程分享）：3.12 系列相容 archive ^3，不為此升級 archive
+  pdf: ">=3.12.0 <3.13.0"
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -92,6 +95,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # 旅程分享 PDF 用的中文字型（Noto Sans TC Regular / Bold，OFL 授權，
+  # 授權全文 OFL.txt 放在同一資料夾）；只在產生 PDF 時載入，不影響啟動速度
+  assets:
+    - assets/fonts/
 
 # ── App 圖示設定（flutter_launcher_icons） ────────────────────────────────────
 # 使用步驟：

@@ -10,6 +10,8 @@ import '../../../../core/services/share_service.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/services/trip_share_data.dart';
 import '../../domain/services/trip_share_paging.dart';
+import '../pdf/trip_pdf_builder.dart';
+import '../pdf/trip_pdf_fonts.dart';
 import '../providers/trip_provider.dart';
 import '../providers/trip_share_provider.dart';
 import '../trip_l10n.dart';
@@ -28,6 +30,7 @@ import '../widgets/trip_widgets.dart';
 // - 動作：
 //   「分享圖片」：全部卡片渲染成 PNG，一次用 share_plus 分享（travel_trip_1.png 起）
 //   「儲存到相簿」：逐張用 gal 存入
+//   「分享 PDF」：A4 直式 PDF（TripPdfBuilder），以 share_plus 送出 travel_trip.pdf
 //   「分享文字」：次要選項，送出批次 1 的純文字版面
 // - 旅程沒有停靠點時，三個動作都停用並提示
 // 只讀取資料，不寫入任何資料。
@@ -46,11 +49,47 @@ typedef TripShareImageSaver = Future<bool> Function(
 /// 把一張卡片渲染成 PNG；測試時可替換（測試環境無法真的截圖）
 typedef TripShareCardRenderer = Future<Uint8List> Function(Widget card);
 
+/// 產生 PDF 位元組；測試時可替換
+typedef TripSharePdfMaker = Future<Uint8List> Function(
+  TripShareData data,
+  AppLocalizations l10n, {
+  required TripShareMode mode,
+  required bool showArrival,
+  required bool showExpenses,
+});
+
+/// 送出 PDF；測試時可替換
+typedef TripSharePdfSender = Future<void> Function(
+    Uint8List pdf, String subject);
+
 Future<void> _systemShareText(String text, String subject) =>
     SharePlus.instance.share(ShareParams(text: text, subject: subject));
 
 Future<void> _systemShareImages(List<Uint8List> images, String subject) =>
     ShareService.shareImages(images, title: subject);
+
+/// 第一次產 PDF 時才載入字型（之後沿用快取）
+Future<Uint8List> _makePdf(
+  TripShareData data,
+  AppLocalizations l10n, {
+  required TripShareMode mode,
+  required bool showArrival,
+  required bool showExpenses,
+}) async {
+  final fonts = await TripPdfFonts.load();
+  final result = await TripPdfBuilder(fonts).build(data, l10n,
+      mode: mode, showArrival: showArrival, showExpenses: showExpenses);
+  return result.bytes;
+}
+
+Future<void> _systemSharePdf(Uint8List pdf, String subject) =>
+    SharePlus.instance.share(ShareParams(
+      files: [
+        XFile.fromData(pdf,
+            mimeType: 'application/pdf', name: 'travel_trip.pdf'),
+      ],
+      text: subject,
+    ));
 
 Future<bool> _galSave(Uint8List bytes, String name) =>
     ShareService.saveToGallery(bytes, name: name);
@@ -74,6 +113,8 @@ class TripSharePage extends ConsumerStatefulWidget {
     this.shareImages = _systemShareImages,
     this.saveImage = _galSave,
     this.renderCard = _screenshotCard,
+    this.makePdf = _makePdf,
+    this.sharePdf = _systemSharePdf,
   });
 
   final String tripId;
@@ -81,6 +122,8 @@ class TripSharePage extends ConsumerStatefulWidget {
   final TripShareImagesSender shareImages;
   final TripShareImageSaver saveImage;
   final TripShareCardRenderer renderCard;
+  final TripSharePdfMaker makePdf;
+  final TripSharePdfSender sharePdf;
 
   @override
   ConsumerState<TripSharePage> createState() => _TripSharePageState();
@@ -95,8 +138,9 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
   /// 預覽目前顯示第幾張（0 起算）
   int _cardIndex = 0;
 
-  /// 正在產生圖片 / 分享 / 儲存
-  bool _busy = false;
+  /// 正在執行的動作（null 表示閒置）；執行期間所有動作停用
+  _ShareAction? _running;
+  bool get _busy => _running != null;
 
   /// 最近一次讀到的資料（重新讀取期間沿用）
   TripShareData? _lastData;
@@ -125,17 +169,22 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
     ];
   }
 
-  /// 執行動作期間鎖住按鈕；失敗時顯示 SnackBar
-  Future<void> _run(Future<void> Function() action) async {
+  /// 執行動作期間鎖住按鈕；失敗時寫 log 並顯示友善訊息
+  Future<void> _run(_ShareAction kind, Future<void> Function() action) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _busy = true);
+    setState(() => _running = kind);
     try {
       await action();
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('${l10n.shareFailed}：$e')));
+    } catch (e, st) {
+      debugPrint('旅程分享失敗（${kind.name}）：$e\n$st');
+      messenger.showSnackBar(SnackBar(
+        content: Text(kind == _ShareAction.pdf
+            ? l10n.sharePdfFailed
+            : '${l10n.shareFailed}：$e'),
+      ));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _running = null);
     }
   }
 
@@ -144,12 +193,22 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
       ];
 
   Future<void> _shareImages(List<TripShareCardWidget> cards, String subject) =>
-      _run(() async {
+      _run(_ShareAction.images, () async {
         final images = await _renderAll(cards);
         await widget.shareImages(images, subject);
       });
 
-  Future<void> _saveImages(List<TripShareCardWidget> cards) => _run(() async {
+  Future<void> _sharePdf(TripShareData data, AppLocalizations l10n) =>
+      _run(_ShareAction.pdf, () async {
+        final pdf = await widget.makePdf(data, l10n,
+            mode: _effectiveMode(data),
+            showArrival: _showArrival,
+            showExpenses: _showExpenses);
+        await widget.sharePdf(pdf, data.tripName);
+      });
+
+  Future<void> _saveImages(List<TripShareCardWidget> cards) =>
+      _run(_ShareAction.save, () async {
         final l10n = AppLocalizations.of(context);
         final messenger = ScaffoldMessenger.of(context);
         final images = await _renderAll(cards);
@@ -169,7 +228,7 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
       });
 
   Future<void> _shareText(List<TripShareLine> lines, String subject) =>
-      _run(() => widget.send(tripShareText(lines), subject));
+      _run(_ShareAction.text, () => widget.send(tripShareText(lines), subject));
 
   @override
   Widget build(BuildContext context) {
@@ -307,6 +366,59 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                   ),
+                // 執行中：顯示進度與目前在做什麼
+                if (_running != null)
+                  Padding(
+                    key: const ValueKey('share-progress'),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _running == _ShareAction.pdf
+                                ? l10n.sharePdfGenerating
+                                : l10n.shareWorking,
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                // 2 × 2 排列：上排兩個主要分享（圖片 / PDF），下排儲存與純文字
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const ValueKey('share-button'),
+                        onPressed: canShare
+                            ? () => _shareImages(cards, data.tripName)
+                            : null,
+                        icon: const Icon(Icons.image_outlined),
+                        label: Text(l10n.shareImages),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        key: const ValueKey('share-pdf-button'),
+                        onPressed:
+                            canShare ? () => _sharePdf(data, l10n) : null,
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                        label: Text(l10n.sharePdf),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -316,43 +428,29 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                         icon: const Icon(Icons.download_outlined),
                         label: Text(l10n.shareSaveImages),
                         style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48)),
+                            minimumSize: const Size.fromHeight(42)),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
+                    // 次要選項：純文字（批次 1 的文字版面）
                     Expanded(
-                      child: FilledButton.icon(
-                        key: const ValueKey('share-button'),
+                      child: TextButton.icon(
+                        key: const ValueKey('share-text-button'),
                         onPressed: canShare
-                            ? () => _shareImages(cards, data.tripName)
+                            ? () => _shareText(
+                                buildTripShareLines(data, l10n,
+                                    mode: mode,
+                                    showArrival: _showArrival,
+                                    showExpenses: _showExpenses),
+                                data.tripName)
                             : null,
-                        icon: _busy
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.ios_share),
-                        label: Text(l10n.shareImages),
-                        style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48)),
+                        icon: const Icon(Icons.notes_outlined, size: 18),
+                        label: Text(l10n.shareAsText),
+                        style: TextButton.styleFrom(
+                            minimumSize: const Size.fromHeight(42)),
                       ),
                     ),
                   ],
-                ),
-                // 次要選項：純文字（批次 1 的文字版面）
-                TextButton.icon(
-                  key: const ValueKey('share-text-button'),
-                  onPressed: canShare
-                      ? () => _shareText(
-                          buildTripShareLines(data, l10n,
-                              mode: mode,
-                              showArrival: _showArrival,
-                              showExpenses: _showExpenses),
-                          data.tripName)
-                      : null,
-                  icon: const Icon(Icons.notes_outlined, size: 18),
-                  label: Text(l10n.shareAsText),
                 ),
               ],
             ),
@@ -477,3 +575,6 @@ class _CardCarousel extends StatelessWidget {
     );
   }
 }
+
+/// 分享頁的動作種類（用來顯示進度與錯誤訊息）
+enum _ShareAction { images, save, pdf, text }
