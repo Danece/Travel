@@ -54,12 +54,15 @@ CompletionStats computeCompletion(List<TripStopEntity> stops,
       excludeSkipped: excludeSkipped,
     );
 
-/// 未達成的地點（待前往與略過），依 Day、順序排列
+/// 未達成的地點（待前往與略過），依 Day、順序排列。
+/// sort_order 相同（既有資料重複）時以 id 決定，順序與資料庫讀取一致且固定。
 List<TripStopEntity> unachievedStops(List<TripStopEntity> stops) =>
     stops.where((s) => s.status != StopStatus.arrived).toList()
-      ..sort((a, b) => a.dayIndex != b.dayIndex
-          ? a.dayIndex.compareTo(b.dayIndex)
-          : a.sortOrder.compareTo(b.sortOrder));
+      ..sort((a, b) {
+        if (a.dayIndex != b.dayIndex) return a.dayIndex.compareTo(b.dayIndex);
+        final c = a.sortOrder.compareTo(b.sortOrder);
+        return c != 0 ? c : a.id.compareTo(b.id);
+      });
 
 // ── 2. 花費 ──────────────────────────────────────────────────────────────────
 

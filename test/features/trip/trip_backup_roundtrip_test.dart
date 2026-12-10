@@ -306,6 +306,97 @@ void main() {
     await target.closeDatabase();
   });
 
+  test('j. 跨天移動、重排、刪除後備份還原：各天順序連續、狀態與標記關聯不變', () async {
+    final source = DatabaseHelper.forPath(
+        p.join(root.path, 'source', 'travel_mark.db'),
+        factory: databaseFactoryFfi);
+    final sourceDb = await source.database;
+    await sourceDb.insert('markers', {
+      'id': 'm0',
+      'title': '早餐',
+      'country': 'Taiwan',
+      'created_at': DateTime(2026, 12, 1, 8, 30).millisecondsSinceEpoch,
+      'latitude': 24.75,
+      'longitude': 121.75,
+      'rating': 4,
+    });
+    final repo = TripRepositoryImpl(TripLocalDatasourceImpl(source),
+        clock: () => DateTime(2026, 12, 1, 15, 45, 30, 123, 456));
+    await repo.createTrip(TripEntity(
+      id: 't',
+      name: '宜蘭',
+      startDate: DateTime(2026, 12, 1),
+      endDate: DateTime(2026, 12, 3),
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+    ));
+    for (final (id, d) in [('a', 0), ('b', 0), ('c', 0), ('x', 1), ('y', 1)]) {
+      await repo.addStop(TripStopEntity(
+          id: id,
+          tripId: 't',
+          dayIndex: d,
+          name: '地點 $id',
+          latitude: 24.75,
+          longitude: 121.75));
+    }
+    await repo.markStopArrived(
+        'b', 'm0', DateTime(2026, 12, 1, 8, 30, 0, 7, 8), ArrivalSource.auto);
+    await repo.setStopStatus('c', StopStatus.skipped);
+    // b（已到達）移到 Day 2、Day 2 重排、刪除 a
+    final b = (await repo.getStopsByTrip('t')).singleWhere((s) => s.id == 'b');
+    await repo.updateStopMovingDay(b.copyWith(dayIndex: 1));
+    await repo.reorderStops('t', 1, ['b', 'y', 'x']);
+    await repo.deleteStop('a');
+
+    final expectedRows = await rows(sourceDb, 'trip_stops');
+    final expectedStops = await repo.getStopsByTrip('t');
+    expect([for (final s in expectedStops) (s.id, s.dayIndex, s.sortOrder)], [
+      ('c', 0, 0),
+      ('b', 1, 0),
+      ('y', 1, 1),
+      ('x', 1, 2),
+    ]);
+
+    // ── 備份 → 還原到另一個資料庫 ────────────────────────────────────────
+    final upload = _CaptureUpload();
+    await BackupRepositoryImpl(
+      databaseHelper: source,
+      uploadTargetFactory: () => upload,
+      temporaryDirectory: () async => dir('source_tmp'),
+      documentsDirectory: () async => dir('source_docs'),
+      downloadsDirectory: () async => dir('source_downloads'),
+      appVersion: () async => '1.7.2+20',
+    ).createBackup();
+    await source.closeDatabase();
+
+    final target = DatabaseHelper.forPath(
+        p.join(root.path, 'target', 'travel_mark.db'),
+        factory: databaseFactoryFfi);
+    final targetDocs = dir('target_docs');
+    PhotoPathResolver.initForTest(p.join(targetDocs.path, 'photos'));
+    final restorer = BackupRestorer(
+      database: target,
+      temporaryDirectory: () async => dir('target_tmp'),
+      documentsDirectory: () async => targetDocs,
+      downloadSource: _BytesDownload(upload.bytes!),
+    );
+    await restorer.apply(await restorer.prepare('backup'));
+
+    // ── 比對：資料列逐欄一致、順序與狀態一致 ──────────────────────────────
+    final targetDb = await target.database;
+    expect(await rows(targetDb, 'trip_stops'), equals(expectedRows));
+    final restored =
+        await TripRepositoryImpl(TripLocalDatasourceImpl(target)).getStopsByTrip('t');
+    expect(restored, equals(expectedStops));
+    final restoredB = restored.singleWhere((s) => s.id == 'b');
+    expect(restoredB.status, StopStatus.arrived);
+    expect(restoredB.markerId, 'm0');
+    expect(restoredB.arrivedAt, DateTime(2026, 12, 1, 8, 30, 0, 7, 8));
+    expect(restored.singleWhere((s) => s.id == 'c').status, StopStatus.skipped);
+
+    await target.closeDatabase();
+  });
+
   test('f. 記帳：備份往返後花費逐筆一致（含小數、關聯清空、各分類）', () async {
     final source = DatabaseHelper.forPath(
         p.join(root.path, 'source', 'travel_mark.db'),

@@ -28,10 +28,12 @@ abstract interface class TripRepository {
 
   Future<void> updateStop(TripStopEntity stop);
 
-  /// 更新地點，且在同一個 transaction 內處理「所在 Day 改變」：
-  /// 讀取資料庫中目前的 day_index；若與 [stop] 不同，sort_order 設為新那一天的最後
-  /// （忽略傳入值），再寫入全部欄位。Day 沒變時 sort_order 照傳入值。
-  /// 地點已不存在時拋出 StateError。回傳實際寫入的內容。
+  /// 編輯地點，且在同一個 transaction 內處理「所在 Day 改變」：
+  /// 讀取資料庫中目前的 day_index；若與 [stop] 不同，移到新那一天的最後，
+  /// 並把來源天與目標天的 sort_order 整理為連續。傳入的 sortOrder 一律忽略。
+  /// 只寫可編輯欄位（名稱、時間、座標、分類、預算、備註）與 day_index / sort_order；
+  /// 到達狀態、到達時間、到達來源與標記關聯沿用資料庫中的值。
+  /// 地點已不存在時拋出 StateError。回傳寫入後實際的內容。
   Future<TripStopEntity> updateStopMovingDay(TripStopEntity stop);
   Future<void> deleteStop(String stopId);
 

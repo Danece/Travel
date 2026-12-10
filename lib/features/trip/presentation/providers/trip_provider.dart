@@ -161,7 +161,8 @@ class TripNotifier extends _$TripNotifier {
 
   /// 更新地點。若所在 Day 改變，排到新那一天的最後（忽略傳入的 sortOrder）；
   /// 地點已不存在時拋出 StateError。回傳實際寫入的內容。
-  /// 「讀取目前 Day → 計算新位置 → 寫入」由 repository 在同一個 transaction 內完成。
+  /// 「讀取目前 Day → 計算新位置 → 寫入 → 整理兩天的排序」由 repository
+  /// 在同一個 transaction 內完成；到達狀態與標記關聯不會被編輯內容覆蓋。
   Future<TripStopEntity> updateStop(TripStopEntity stop) async {
     final saved = await _repo.updateStopMovingDay(stop);
     await _afterWrite(stop.tripId, stops: true);
