@@ -2,7 +2,7 @@ name: travel_mark
 description: "A Flutter travel journal app with map markers and backup features."
 publish_to: 'none'
 
-version: 1.7.0+18
+version: 1.7.1+19
 
 environment:
   sdk: ^3.5.0
