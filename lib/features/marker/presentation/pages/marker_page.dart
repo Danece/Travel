@@ -616,7 +616,8 @@ class _MarkerCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         '${MarkerCategory.fromString(marker.category).emoji}  '
-                        '${countryFlag(marker.country)} ${marker.country}  ·  '
+                        // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
+                        '${countryLabel(marker.country, isEn: AppLocalizations.of(context).isEn)}  ·  '
                         '${marker.createdAt.year}/'
                         '${marker.createdAt.month.toString().padLeft(2, '0')}/'
                         '${marker.createdAt.day.toString().padLeft(2, '0')}',

@@ -12,3 +12,11 @@ String countryDisplayName(String name, {required bool isZh}) =>
 
 /// 國旗 emoji；不在對照表中時回傳 🌍
 String countryFlag(String country) => CountryNormalizer.flag(country);
+
+/// 畫面上顯示國家的統一格式：「國旗 名稱」。
+///
+/// 名稱一律經過 [CountryNormalizer.displayName]：資料庫中的英文鍵、中文或別名
+/// 都依語系顯示（中文介面「🇯🇵 日本」、英文介面「🇯🇵 Japan」）；
+/// 不在對照表中時顯示原字串（🌍 + 原字串）。只用於顯示，不影響存檔與匯出格式。
+String countryLabel(String country, {required bool isEn}) =>
+    '${countryFlag(country)} ${CountryNormalizer.displayName(country, isEn: isEn)}';

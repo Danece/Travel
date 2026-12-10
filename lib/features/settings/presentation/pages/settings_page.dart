@@ -6,6 +6,7 @@ import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../trip/presentation/providers/trip_arrival_settings_provider.dart';
 import '../../../trip/presentation/trip_l10n.dart';
 import '../providers/settings_provider.dart';
@@ -281,7 +282,7 @@ class _DefaultCountryDropdown extends StatelessWidget {
               children: [
                 Text(countryFlag(c), style: const TextStyle(fontSize: 16)),
                 const SizedBox(width: 6),
-                Text(l10n.isEn ? c : (countryNameMap[c] ?? c)),
+                Text(CountryNormalizer.displayName(c, isEn: l10n.isEn)),
               ],
             ),
           ),

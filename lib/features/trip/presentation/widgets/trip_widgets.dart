@@ -4,6 +4,7 @@ import 'package:shimmer/shimmer.dart';
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../domain/entities/trip_status.dart';
 import '../trip_l10n.dart';
 
@@ -40,7 +41,8 @@ class TripStatusChip extends StatelessWidget {
 // ── 國家顯示（旗幟 + 依語系名稱）──────────────────────────────────────────────
 
 String tripCountryLabel(String country, AppLocalizations l10n) =>
-    '${countryFlag(country)} ${l10n.isEn ? country : (countryNameMap[country] ?? country)}';
+    // 與其他畫面相同：經 CountryNormalizer.displayName（別名也能正確顯示）
+    countryLabel(country, isEn: l10n.isEn);
 
 // ── 國家下拉選單（選填）──────────────────────────────────────────────────────
 //
@@ -74,7 +76,7 @@ class TripCountryDropdown extends StatelessWidget {
             const SizedBox(width: 10),
             Flexible(
               child: Text(
-                l10n.isEn ? c : (countryNameMap[c] ?? c),
+                CountryNormalizer.displayName(c, isEn: l10n.isEn),
                 overflow: TextOverflow.ellipsis,
               ),
             ),

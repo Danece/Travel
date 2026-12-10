@@ -670,7 +670,9 @@ class _RecentMarkerCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          marker.country,
+                          // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
+                          CountryNormalizer.displayName(marker.country,
+                              isEn: AppLocalizations.of(context).isEn),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

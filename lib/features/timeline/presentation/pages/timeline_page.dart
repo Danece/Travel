@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
@@ -437,9 +438,10 @@ class _MarkerCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
 
-                    // 國旗 emoji + 國家名稱
+                    // 國旗 emoji + 國家名稱（依語系，經 CountryNormalizer.displayName）
                     Text(
-                      '${countryFlag(marker.country)} ${marker.country}',
+                      countryLabel(marker.country,
+                          isEn: AppLocalizations.of(context).isEn),
                       style: Theme.of(context)
                           .textTheme
                           .bodySmall

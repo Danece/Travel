@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../features/marker/domain/entities/marker_category.dart';
 import '../../features/marker/domain/entities/marker_entity.dart';
 import '../utils/country_flag.dart';
+import '../l10n/app_localizations.dart';
+import '../utils/country_normalizer.dart';
 import '../utils/photo_path_resolver.dart';
 import 'weather_icon_widget.dart';
 
@@ -332,7 +334,9 @@ class _OverlayInfo extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Text(
-              marker.country,
+              // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
+              CountryNormalizer.displayName(marker.country,
+                  isEn: AppLocalizations.of(context).isEn),
               style: const TextStyle(
                 color: Colors.white70,
                 fontSize: 13,

@@ -747,7 +747,9 @@ class _MarkerInfoCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${countryFlag(entity.country)} ${entity.country}',
+                          // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
+                          countryLabel(entity.country,
+                              isEn: AppLocalizations.of(context).isEn),
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: cs.onSurfaceVariant,
                               ),

@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
+import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/utils/photo_storage.dart';
 import '../../../../core/widgets/weather_condition_picker.dart';
@@ -460,7 +461,8 @@ class _InfoSection extends StatelessWidget {
         _InfoRow(
           icon: Icons.flag_outlined,
           label: l10n.countryLabel,
-          value: '${countryFlag(marker.country)} ${marker.country}',
+          // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
+          value: countryLabel(marker.country, isEn: l10n.isEn),
         ),
         _InfoRow(
           icon: Icons.calendar_today_outlined,
@@ -1022,7 +1024,7 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  l10n.isEn ? c : (countryNameMap[c] ?? c),
+                                  CountryNormalizer.displayName(c, isEn: l10n.isEn),
                                 ),
                               ),
                             ],
