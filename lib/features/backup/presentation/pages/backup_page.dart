@@ -1,17 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/database/database_snapshot.dart';
 import '../../domain/entities/restore_entities.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../../../core/services/network_type_service.dart';
-import '../../data/upload/drive_resumable_uploader.dart'
-    show isRetryableUploadError;
 import '../../domain/backup_guards.dart';
-import '../../domain/backup_upload_errors.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../providers/backup_provider.dart';
+import '../utils/backup_error_text.dart';
 
 class BackupPage extends ConsumerStatefulWidget {
   const BackupPage({super.key});
@@ -103,8 +100,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   child: CircularProgressIndicator(),
                 ),
               ),
+              // 只有「載入清單」失敗會進到這裡；備份、還原、刪除失敗改用 SnackBar
               error: (e, _) => _ErrorBanner(
-                  message: _errorText(e, l10n), l10n: l10n),
+                  message: backupErrorText(e, l10n,
+                      operation: BackupOperation.list),
+                  l10n: l10n),
               data: (list) => list.isEmpty
                   ? _EmptyBackupState(l10n: l10n)
                   : _BackupList(
@@ -115,41 +115,22 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     ),
             ),
           ],
-
-          if (!backupAsync.isLoading && backupAsync.hasError)
-            _ErrorBanner(
-                message: _errorText(backupAsync.error, l10n), l10n: l10n),
         ],
       ),
     );
   }
 
-  /// 已知錯誤轉成當前語系的訊息；其他錯誤維持原本的 toString()
-  /// （401 / 403 等授權錯誤維持原本的顯示方式）
-  static String _errorText(Object? error, AppLocalizations l10n) =>
-      switch (error) {
-        DatabaseMissingException() => l10n.backupDatabaseMissing,
-        // 上傳重試用完 / 驗證失敗：不顯示原始例外與網址
-        BackupUploadFailedException() => l10n.backupUploadFailed,
-        // 上傳前（查詢資料夾）就斷線：同樣不顯示原始例外與網址
-        final Object e when isRetryableUploadError(e) => l10n.backupNetworkFailed,
-        RestoreRejectedException(:final reason) => switch (reason) {
-            RestoreRejectReason.databaseMissing =>
-              l10n.restoreRejectDatabaseMissing,
-            RestoreRejectReason.newerVersion => l10n.restoreRejectNewerVersion,
-            RestoreRejectReason.integrityFailed => l10n.restoreRejectIntegrity,
-            RestoreRejectReason.notTravelMarkBackup =>
-              l10n.restoreRejectNotTravelMark,
-            RestoreRejectReason.unsafePath => l10n.restoreRejectUnsafePath,
-          },
-        RestoreFailedException(
-          rolledBack: true,
-          rollbackError: null,
-          :final cause,
-        ) =>
-          l10n.restoreFailedRolledBack('$cause'),
-        _ => error.toString(),
-      };
+  /// 失敗時以 SnackBar 顯示友善訊息（清單維持 Drive 上的備份，不被錯誤蓋掉）
+  void _showError(Object error, BackupOperation operation) {
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(backupErrorText(error, l10n, operation: operation)),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(label: l10n.gotIt, onPressed: () {}),
+      ),
+    );
+  }
 
   Future<void> _handleSignIn() async {
     final l10n = AppLocalizations.of(context);
@@ -200,13 +181,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
     // 失敗：以 SnackBar 顯示友善文案（清單維持 Drive 上的備份，不把錯誤當成一筆紀錄）
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_errorText(error, l10n)),
-          duration: const Duration(seconds: 8),
-          action: SnackBarAction(label: l10n.gotIt, onPressed: () {}),
-        ),
-      );
+      _showError(error, BackupOperation.backup);
       return;
     }
 
@@ -230,18 +205,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     if (confirmed != true || !mounted) return;
 
     setState(() => _isOperating = true);
-    final success = await ref
+    final error = await ref
         .read(backupNotifierProvider.notifier)
         .deleteBackup(item.id);
 
     if (!mounted) return;
     setState(() => _isOperating = false);
 
-    if (!success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.deleteFailed)),
-      );
-    }
+    if (error != null) _showError(error, BackupOperation.delete);
   }
 
   /// 還原：先下載並驗證（不動資料）→ 顯示筆數對照讓使用者確認 → 套用或取消
@@ -249,14 +220,19 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final l10n = AppLocalizations.of(context);
     final notifier = ref.read(backupNotifierProvider.notifier);
 
-    // 1–3. 下載、解壓、驗證；失敗時錯誤顯示在頁面上的錯誤橫幅
+    // 1–3. 下載、解壓、驗證（不動資料）；失敗時以 SnackBar 顯示，清單維持原樣
     setState(() => _isOperating = true);
-    final prepared = await notifier.prepareRestore(item.id);
+    final (:prepared, error: prepareError) =
+        await notifier.prepareRestore(item.id);
     if (!mounted) {
       if (prepared != null) await notifier.cancelRestore(prepared);
       return;
     }
     setState(() => _isOperating = false);
+    if (prepareError != null) {
+      _showError(prepareError, BackupOperation.restorePrepare);
+      return;
+    }
     if (prepared == null) return;
 
     // 4. 確認對話框；取消 → 清理暫存，資料不動
@@ -268,11 +244,15 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
     // 5–10. 套用還原
     setState(() => _isOperating = true);
-    final result = await notifier.applyRestore(prepared);
+    final (:result, error: applyError) = await notifier.applyRestore(prepared);
 
     if (!mounted) return;
     setState(() => _isOperating = false);
 
+    if (applyError != null) {
+      _showError(applyError, BackupOperation.restoreApply);
+      return;
+    }
     if (result != null) {
       final message = [
         l10n.restoreSuccessCount(result.restoredMarkerCount),

@@ -294,9 +294,18 @@ class AppLocalizations {
   String get restoreRejectUnsafePath => isEn
       ? 'The backup contains unsafe file paths and was rejected'
       : '備份檔包含不安全的檔案路徑，已拒絕還原';
-  String restoreFailedRolledBack(String cause) => isEn
-      ? 'Restore failed. Your previous data has been restored. ($cause)'
-      : '還原失敗，已回復到還原前的資料（$cause）';
+  // ── 還原 / 刪除失敗的友善訊息（不含例外文字與網址）────────────────────────
+  String get restoreFailedRolledBackSafe => isEn
+      ? 'Restore failed. Your previous data has been restored.'
+      : '還原失敗，已回復到還原前的資料。';
+  String get restoreIncomplete => isEn
+      ? 'Restore did not complete. Please try again. If your data looks wrong, restore this backup again.'
+      : '還原未完成，請再試一次。如果資料顯示異常，請重新還原這份備份。';
+  String get restorePrepareFailed => isEn
+      ? 'Unable to read this backup. Please try again later. Your current data has not changed.'
+      : '無法讀取這份備份，請稍後再試。目前的資料沒有變更。';
+  String get restoreFailedGeneric =>
+      isEn ? 'Restore failed. Please try again later.' : '還原失敗，請稍後再試。';
 
   String get backupDatabaseMissing =>
       isEn ? 'Database not found. Unable to back up.' : '找不到資料庫，無法備份';
