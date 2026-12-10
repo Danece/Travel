@@ -7,8 +7,13 @@ import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../domain/entities/trip_status.dart';
 import '../trip_l10n.dart';
+import 'trip_status_style.dart';
 
 // ── 旅程狀態標籤 ──────────────────────────────────────────────────────────────
+//
+// 顏色來自 tripStatusColors（集中定義，淺色 / 深色各一組），
+// 一律顯示文字（規劃中 / 進行中 / 已完成），不只靠顏色。
+// 旅程清單與旅程詳情頁頂部共用。
 
 class TripStatusChip extends StatelessWidget {
   const TripStatusChip({super.key, required this.status, required this.l10n});
@@ -18,24 +23,36 @@ class TripStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (bg, fg) = switch (status) {
-      TripStatus.planning => (scheme.primaryContainer, scheme.onPrimaryContainer),
-      TripStatus.ongoing => (Colors.green.shade100, Colors.green.shade900),
-      TripStatus.done => (scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
-    };
+    final colors = tripStatusColors(status, Theme.of(context).brightness);
     return Container(
+      key: ValueKey('trip-status-chip-${status.name}'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: bg,
+        color: colors.chipBackground,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         l10n.tripStatusLabel(status),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: colors.chipForeground, fontWeight: FontWeight.w600),
       ),
     );
   }
+}
+
+/// 清單項目左側的狀態色條（搭配 [TripStatusChip] 的文字標籤使用）
+class TripStatusBar extends StatelessWidget {
+  const TripStatusBar({super.key, required this.status, this.width = 5});
+
+  final TripStatus status;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: ValueKey('trip-status-bar-${status.name}'),
+        width: width,
+        color: tripStatusColors(status, Theme.of(context).brightness).bar,
+      );
 }
 
 // ── 國家顯示（旗幟 + 依語系名稱）──────────────────────────────────────────────

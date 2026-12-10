@@ -182,66 +182,81 @@ class _TripCard extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // 左側狀態色條（藍 / 綠 / 灰）＋ 右側內容；狀態同時以文字標籤顯示
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        trip.name,
-                        style: theme.textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TripStatusChip(status: trip.status, l10n: l10n),
-                    // ⋮ 選單：編輯、刪除（保留左滑刪除）
-                    SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: PopupMenuButton<_CardAction>(
-                        key: ValueKey('trip-card-menu-${trip.id}'),
-                        tooltip: l10n.tripMoreActions,
-                        padding: EdgeInsets.zero,
-                        iconSize: 20,
-                        icon: const Icon(Icons.more_vert),
-                        onSelected: (action) => switch (action) {
-                          _CardAction.edit => onEdit(),
-                          _CardAction.delete => onMenuDelete(),
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: _CardAction.edit,
-                            child: Text(l10n.tripMenuEdit),
+                TripStatusBar(status: trip.status),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                trip.name,
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            TripStatusChip(status: trip.status, l10n: l10n),
+                            // ⋮ 選單：編輯、刪除（保留左滑刪除）
+                            SizedBox(
+                              width: 32,
+                              height: 32,
+                              child: PopupMenuButton<_CardAction>(
+                                key: ValueKey('trip-card-menu-${trip.id}'),
+                                tooltip: l10n.tripMoreActions,
+                                padding: EdgeInsets.zero,
+                                iconSize: 20,
+                                icon: const Icon(Icons.more_vert),
+                                onSelected: (action) => switch (action) {
+                                  _CardAction.edit => onEdit(),
+                                  _CardAction.delete => onMenuDelete(),
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: _CardAction.edit,
+                                    child: Text(l10n.tripMenuEdit),
+                                  ),
+                                  PopupMenuItem(
+                                    value: _CardAction.delete,
+                                    child: Text(l10n.delete,
+                                        style:
+                                            const TextStyle(color: Colors.red)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        _InfoLine(
+                          icon: Icons.date_range_outlined,
+                          text: formatTripRange(
+                              trip.startDate, trip.endDate, l10n),
+                        ),
+                        if (trip.country != null)
+                          _InfoLine(
+                            icon: Icons.flag_outlined,
+                            text: tripCountryLabel(trip.country!, l10n),
                           ),
-                          PopupMenuItem(
-                            value: _CardAction.delete,
-                            child: Text(l10n.delete,
-                                style: const TextStyle(color: Colors.red)),
-                          ),
-                        ],
-                      ),
+                        _InfoLine(
+                          icon: Icons.place_outlined,
+                          text: stopCount == null
+                              ? '…'
+                              : l10n.tripStopCount(stopCount),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                _InfoLine(
-                  icon: Icons.date_range_outlined,
-                  text: formatTripRange(trip.startDate, trip.endDate, l10n),
-                ),
-                if (trip.country != null)
-                  _InfoLine(
-                    icon: Icons.flag_outlined,
-                    text: tripCountryLabel(trip.country!, l10n),
                   ),
-                _InfoLine(
-                  icon: Icons.place_outlined,
-                  text: stopCount == null ? '…' : l10n.tripStopCount(stopCount),
                 ),
               ],
             ),
@@ -270,10 +285,8 @@ class _InfoLine extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: color),
+              style:
+                  Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

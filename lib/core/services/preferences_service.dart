@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 //   trip_arrival_threshold_meters → int（判定距離 50/100/150/300/500；預設 150）
 //   trip_status_prompt_dismissed_ids → List<String>（已選「不再提醒」的旅程 id）
 //   startup_dialog_last_shown    → String（上次啟動顯示的對話框種類，佇列輪替用）
+//   expense_last_trip_id         → String（最近一次記帳的旅程 id；首頁「記一筆」預設選取用）
 
 class PreferencesService {
   PreferencesService._();
@@ -37,6 +38,7 @@ class PreferencesService {
   static const _keyArrivalThreshold = 'trip_arrival_threshold_meters';
   static const _keyTripPromptDismissed = 'trip_status_prompt_dismissed_ids';
   static const _keyLastStartupDialog = 'startup_dialog_last_shown';
+  static const _keyLastExpenseTripId = 'expense_last_trip_id';
 
   // ── 取得快取的 SharedPreferences 實例 ─────────────────────────────────────
 
@@ -106,6 +108,23 @@ class PreferencesService {
   Future<void> setDefaultCountry(String country) async {
     final prefs = await _prefs;
     await prefs.setString(_keyDefaultCountry, country);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 最近記帳的旅程 lastExpenseTripId
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 讀取最近一次記帳的旅程 id；沒有記錄時回傳 null。
+  /// 旅程可能已被刪除或已結束，由呼叫端判斷是否沿用。
+  Future<String?> getLastExpenseTripId() async {
+    final prefs = await _prefs;
+    return prefs.getString(_keyLastExpenseTripId);
+  }
+
+  /// 記錄最近一次記帳的旅程 id
+  Future<void> setLastExpenseTripId(String tripId) async {
+    final prefs = await _prefs;
+    await prefs.setString(_keyLastExpenseTripId, tripId);
   }
 
   // ══════════════════════════════════════════════════════════════════════════

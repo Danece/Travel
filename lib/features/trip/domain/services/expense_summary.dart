@@ -170,3 +170,73 @@ TripEntity? pickExpenseShortcutTrip(List<TripEntity> trips, DateTime today) {
   }
   return best;
 }
+
+// ── 首頁「記一筆」選行程（v1.8 UX 批次 A）─────────────────────────────────────
+
+/// 進行中的旅程（狀態為 ongoing），依 [pickExpenseShortcutTrip] 的優先順序排列，
+/// 供首頁「記一筆」決定分支（0 個 / 1 個 / 2 個以上）與行程選擇面板的列表順序
+List<TripEntity> ongoingTripsForExpense(List<TripEntity> trips, DateTime today) {
+  final remaining = trips.where((t) => t.status == TripStatus.ongoing).toList();
+  final ordered = <TripEntity>[];
+  while (remaining.isNotEmpty) {
+    final next = pickExpenseShortcutTrip(remaining, today)!;
+    ordered.add(next);
+    remaining.remove(next);
+  }
+  return ordered;
+}
+
+/// 今天（以日期比較）是否落在旅程的日期區間內（含起訖日）
+bool isTodayWithinTrip(TripEntity trip, DateTime today) {
+  final d = DateTime(today.year, today.month, today.day);
+  final start =
+      DateTime(trip.startDate.year, trip.startDate.month, trip.startDate.day);
+  final end = DateTime(trip.endDate.year, trip.endDate.month, trip.endDate.day);
+  return !d.isBefore(start) && !d.isAfter(end);
+}
+
+/// 行程選擇面板預設高亮的旅程（[ongoing] 為進行中的旅程）：
+///
+///   1. 最近記帳的旅程（[lastUsedTripId]），且今天落在它的日期區間內
+///   2. 今天落在日期區間內的旅程，依 [pickExpenseShortcutTrip] 的規則
+///   3. 最近記帳的旅程（仍為進行中、尚未過結束日）
+///   4. 其餘依 [pickExpenseShortcutTrip] 的規則
+///
+/// 最近記帳的旅程已不存在、已結束（狀態不是進行中，或已過結束日）時忽略。
+/// 沒有進行中的旅程時回傳 null。
+TripEntity? defaultQuickExpenseTrip(
+  List<TripEntity> ongoing,
+  DateTime today,
+  String? lastUsedTripId,
+) {
+  final candidates =
+      ongoing.where((t) => t.status == TripStatus.ongoing).toList();
+  if (candidates.isEmpty) return null;
+
+  final d = DateTime(today.year, today.month, today.day);
+  TripEntity? lastUsed;
+  for (final t in candidates) {
+    if (t.id != lastUsedTripId) continue;
+    final end = DateTime(t.endDate.year, t.endDate.month, t.endDate.day);
+    if (!d.isAfter(end)) lastUsed = t; // 已過結束日視為已結束
+  }
+
+  if (lastUsed != null && isTodayWithinTrip(lastUsed, today)) return lastUsed;
+  final inRange = candidates.where((t) => isTodayWithinTrip(t, today)).toList();
+  if (inRange.isNotEmpty) return pickExpenseShortcutTrip(inRange, today);
+  return lastUsed ?? pickExpenseShortcutTrip(candidates, today);
+}
+
+/// 行程目前的天數進度：今天是第幾天（1 起算）與總天數。
+/// 今天在開始日之前回傳 day 0，已過結束日回傳 day = 總天數 + 1。
+({int day, int totalDays}) tripDayProgress(TripEntity trip, DateTime today) {
+  final d = DateTime.utc(today.year, today.month, today.day);
+  final start = DateTime.utc(
+      trip.startDate.year, trip.startDate.month, trip.startDate.day);
+  final end =
+      DateTime.utc(trip.endDate.year, trip.endDate.month, trip.endDate.day);
+  final total = end.difference(start).inDays + 1;
+  final offset = d.difference(start).inDays;
+  final day = offset < 0 ? 0 : (offset >= total ? total + 1 : offset + 1);
+  return (day: day, totalDays: total);
+}

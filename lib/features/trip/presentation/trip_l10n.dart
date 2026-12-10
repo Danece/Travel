@@ -116,6 +116,27 @@ extension TripL10n on AppLocalizations {
   String get expenseAdd => isEn ? 'Add expense' : '記一筆';
   String expenseShortcut(String tripName) =>
       isEn ? 'Add expense · $tripName' : '記一筆 · $tripName';
+  // 首頁「記一筆」選行程
+  String expenseShortcutChoose(int count) => isEn
+      ? 'Add expense · choose from $count ongoing trips'
+      : '記一筆 · 選擇行程（$count 個進行中）';
+  String get expenseNoOngoingTrip =>
+      isEn ? 'No trip is currently ongoing' : '目前沒有進行中的行程';
+  String get expenseGoToTrips => isEn ? 'Trips' : '前往旅程清單';
+  String get expensePickTripTitle => isEn ? 'Choose a trip' : '選擇行程';
+  String get expensePickTripSuggested => isEn ? 'Suggested' : '建議';
+  String get expenseSwitchTrip => isEn ? 'Switch trip' : '切換行程';
+  String tripDayProgress(int day, int total) => isEn
+      ? (day <= 0
+          ? 'Not started · $total days'
+          : day > total
+              ? 'Past end date · $total days'
+              : 'Day $day of $total')
+      : (day <= 0
+          ? '尚未開始・共 $total 天'
+          : day > total
+              ? '已過結束日・共 $total 天'
+              : '第 $day 天／共 $total 天');
   String get expenseEdit => isEn ? 'Edit expense' : '編輯花費';
   String get expenseTab => isEn ? 'Expenses' : '花費';
   String get expenseAmount => isEn ? 'Amount' : '金額';

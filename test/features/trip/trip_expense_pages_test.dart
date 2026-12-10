@@ -3,7 +3,8 @@
 // - TripDetailPage：常駐「記一筆」、表單存檔後留在原頁並顯示「已記錄 ¥1,200」、
 //   預設關聯地點、金額驗證、花費分頁（分組、小計、預算、超支）、地點小計、
 //   編輯 / 刪除（確認）、花費已不存在時顯示提示不閃退
-// - g. 首頁捷徑：無進行中旅程時不顯示；多個時取起始日最接近今天者；點擊可直接記帳
+// - g. 首頁捷徑：無進行中旅程時顯示「記一筆」；多個時標示要先選行程；
+//   單一進行中旅程時點擊可直接記帳（選行程的完整分支見 quick_expense_test.dart）
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -291,13 +292,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('沒有進行中的旅程 → 不顯示', (tester) async {
+    // v1.8 UX 批次 A：沒有進行中旅程時改為顯示「記一筆」並在點擊時提示
+    // （分支細節見 quick_expense_test.dart）
+    testWidgets('沒有進行中的旅程 → 顯示「記一筆」（點擊時提示）', (tester) async {
       repo.trips['done'] = testTrip('done', status: TripStatus.done);
       await pumpShortcut(tester);
-      expect(find.byKey(const ValueKey('home-expense-shortcut')), findsNothing);
+      expect(find.byKey(const ValueKey('home-expense-shortcut')), findsOneWidget);
+      expect(find.text('記一筆'), findsOneWidget);
     });
 
-    testWidgets('多個進行中 → 顯示起始日最接近今天的旅程', (tester) async {
+    testWidgets('多個進行中 → 標示要先選擇行程', (tester) async {
       repo.trips['old'] = testTrip('old',
           name: '京都', status: TripStatus.ongoing, start: DateTime(2026, 11, 20),
           end: DateTime(2026, 12, 20));
@@ -305,8 +309,7 @@ void main() {
           name: '東京五日遊', status: TripStatus.ongoing,
           start: DateTime(2026, 12, 8), end: DateTime(2026, 12, 12));
       await pumpShortcut(tester);
-      expect(find.text('記一筆 · 東京五日遊'), findsOneWidget);
-      expect(find.textContaining('京都'), findsNothing);
+      expect(find.text('記一筆 · 選擇行程（2 個進行中）'), findsOneWidget);
     });
 
     testWidgets('點擊直接記帳，存檔後留在首頁並顯示提示', (tester) async {

@@ -462,7 +462,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                   label: l10n.tripPlanning,
                   onTap: () => context.push('/trips'),
                 ),
-                // 有進行中旅程時：「記一筆 · 旅程名稱」捷徑（沒有時不佔空間）
+                // 「記一筆」捷徑：依進行中旅程數量直接記帳、先選行程或提示前往旅程清單
+                // （旅程讀取中或失敗時不佔空間）
                 const HomeExpenseShortcut(),
 
                 const SizedBox(height: 28),

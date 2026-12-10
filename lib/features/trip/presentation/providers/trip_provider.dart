@@ -269,6 +269,8 @@ class TripNotifier extends _$TripNotifier {
     );
     await _repo.addExpense(expense);
     await _afterWrite(tripId, expenses: true);
+    // 記下最近記帳的旅程，首頁「記一筆」有多個進行中旅程時預設選取
+    await PreferencesService.instance.setLastExpenseTripId(tripId);
     return expense;
   }
 
