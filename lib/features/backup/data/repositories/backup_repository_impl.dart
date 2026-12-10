@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:http/http.dart' as http show Client;
 import 'package:http/http.dart' show ClientException;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
@@ -15,6 +16,7 @@ import '../../domain/backup_retention.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../../domain/entities/restore_entities.dart';
 import '../restore/backup_restorer.dart';
+import '../upload/drive_resumable_uploader.dart';
 
 export '../restore/backup_restorer.dart' show BackupDownloadSource;
 import '../../domain/repositories/backup_repository.dart';
@@ -99,8 +101,9 @@ class BackupRepositoryImpl implements BackupRepository {
   ///   2. 使用 ZipFileEncoder 逐檔壓縮快照、manifest.json、照片至暫存 ZIP
   ///      （不把所有照片載入記憶體）；結束後刪除暫存快照
   ///   3. 複製暫存 ZIP 到本機 Downloads
-  ///   4. 從暫存 ZIP 串流上傳至 Drive（不把整個 ZIP 載入記憶體）
-  ///   5. 刪除超過 _maxBackups 的舊備份
+  ///   4. 從暫存 ZIP 分段續傳至 Drive（不把整個 ZIP 載入記憶體；
+  ///      網路類錯誤自動重試，見 DriveResumableUploader）
+  ///   5. 上傳成功後才刪除超過 _maxBackups 的舊備份
   ///   6. 清理暫存 ZIP
   @override
   Future<BackupFileEntity> createBackup() async {
@@ -110,7 +113,7 @@ class BackupRepositoryImpl implements BackupRepository {
     }
 
     // 先確認登入與資料夾（與原本順序相同：未登入時在做任何本機工作前就失敗）
-    final target = _uploadTargetFactory?.call() ?? _DriveUploadTarget(this);
+    final target = _uploadTargetFactory?.call() ?? DriveUploadTarget(this);
     final folderId = await target.prepareFolder();
 
     final now = DateTime.now();
@@ -131,7 +134,8 @@ class BackupRepositoryImpl implements BackupRepository {
       // 3. 複製到本機 Downloads
       final localPath = await _copyToDownloads(tempZipPath, fileName);
 
-      // 4. 從暫存 ZIP 串流上傳至 Drive
+      // 4. 從暫存 ZIP 分段續傳至 Drive；失敗時直接拋出，
+      //    不執行第 5 步（不清理舊備份），Downloads 副本保留
       final entity = await target.upload(folderId, tempZipPath, fileName);
 
       // 5. 保留最近 _maxBackups 份，刪除其餘舊檔
@@ -262,11 +266,15 @@ class BackupRepositoryImpl implements BackupRepository {
   // 私有輔助方法
   // ══════════════════════════════════════════════════════════════════════════
 
-  Future<drive.DriveApi> _getDriveApi() async {
+  /// 已加上 OAuth 標頭的 http.Client；未登入時拋出與原本相同的錯誤
+  static Future<http.Client> _getAuthClient() async {
     final client = await GoogleAuthService.instance.getAuthenticatedClient();
     if (client == null) throw const LocalFailure('請先登入 Google 帳號後再進行備份');
-    return drive.DriveApi(client);
+    return client;
   }
+
+  Future<drive.DriveApi> _getDriveApi() async =>
+      drive.DriveApi(await _getAuthClient());
 
   Future<String> _getOrCreateFolder(drive.DriveApi api) async {
     final q =
@@ -383,26 +391,24 @@ class BackupRepositoryImpl implements BackupRepository {
     return destPath;
   }
 
-  /// 從本機 ZIP 檔串流上傳至 Drive，不需將整個檔案載入記憶體
+  /// 從本機 ZIP 檔分段續傳至 Drive（每次只讀一段，不需將整個檔案載入記憶體）。
+  /// 中繼資料（檔名、資料夾）與回傳欄位都與原本的 files.create 相同；
+  /// 內容類型沿用原本 Media 的預設值 application/octet-stream。
   Future<BackupFileEntity> _uploadFromFile(
-    drive.DriveApi api,
+    DriveResumableUploader uploader,
     String folderId,
     String zipPath,
     String fileName,
   ) async {
-    final file = File(zipPath);
-    final size = await file.length();
-
     final metadata = drive.File()
       ..name = fileName
       ..parents = [folderId];
 
-    final media = drive.Media(file.openRead(), size);
-
-    final created = await api.files.create(
-      metadata,
-      uploadMedia: media,
-      $fields: _fileFields,
+    final created = await uploader.upload(
+      filePath: zipPath,
+      metadata: metadata,
+      fields: _fileFields,
+      contentType: 'application/octet-stream',
     );
 
     return _toEntity(created);
@@ -439,17 +445,29 @@ class BackupRepositoryImpl implements BackupRepository {
 
 // ── 正式環境的上傳目標：Google Drive ──────────────────────────────────────────
 //
-// 直接沿用 BackupRepositoryImpl 原本的 Drive 輔助方法，行為不變；
-// 同一次備份只取得一次 DriveApi（與原本相同）。
+// 資料夾查詢與舊備份清理沿用 BackupRepositoryImpl 原本的 Drive 輔助方法，行為不變；
+// 上傳改用 DriveResumableUploader（可續傳 + 重試）。
+// 同一次備份只取得一次已授權的 http.Client，DriveApi 與上傳共用。
+// 測試可注入 [authClient]（假的 Drive 伺服器）與 [uploader]（例如不等待的重試）。
 
-class _DriveUploadTarget implements BackupUploadTarget {
-  _DriveUploadTarget(this._repo);
+class DriveUploadTarget implements BackupUploadTarget {
+  DriveUploadTarget(
+    this._repo, {
+    Future<http.Client> Function()? authClient,
+    DriveResumableUploader Function(http.Client client)? uploader,
+  })  : _authClient = authClient ?? BackupRepositoryImpl._getAuthClient,
+        _uploaderFactory = uploader ?? DriveResumableUploader.new;
 
   final BackupRepositoryImpl _repo;
+  final Future<http.Client> Function() _authClient;
+  final DriveResumableUploader Function(http.Client) _uploaderFactory;
+  http.Client? _client;
   drive.DriveApi? _api;
 
+  Future<http.Client> get _httpClient async => _client ??= await _authClient();
+
   Future<drive.DriveApi> get _driveApi async =>
-      _api ??= await _repo._getDriveApi();
+      _api ??= drive.DriveApi(await _httpClient);
 
   @override
   Future<String> prepareFolder() async =>
@@ -458,7 +476,8 @@ class _DriveUploadTarget implements BackupUploadTarget {
   @override
   Future<BackupFileEntity> upload(
           String folderId, String zipPath, String fileName) async =>
-      _repo._uploadFromFile(await _driveApi, folderId, zipPath, fileName);
+      _repo._uploadFromFile(
+          _uploaderFactory(await _httpClient), folderId, zipPath, fileName);
 
   @override
   Future<void> pruneOldBackups(String folderId) async =>

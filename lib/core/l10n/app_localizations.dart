@@ -300,6 +300,20 @@ class AppLocalizations {
 
   String get backupDatabaseMissing =>
       isEn ? 'Database not found. Unable to back up.' : '找不到資料庫，無法備份';
+  // 上傳重試用完或驗證失敗：不顯示原始例外與網址
+  String get backupUploadFailed => isEn
+      ? 'Backup upload failed. Please check your connection and try again. '
+          'The backup file is saved in Downloads and can be uploaded manually.'
+      : '備份上傳失敗，請確認網路後重試。備份檔已保存在 Downloads，可手動上傳。';
+  // 上傳前（例如查詢資料夾）就因網路失敗：此時尚未產生備份檔
+  String get backupNetworkFailed => isEn
+      ? 'Unable to reach Google Drive. Please check your connection and try again.'
+      : '無法連線到 Google Drive，請確認網路後重試。';
+  String get cellularBackupTitle => isEn ? 'Using Mobile Data' : '目前使用行動網路';
+  String get cellularBackupContent => isEn
+      ? 'You are on mobile data and the backup file may be large. '
+          'Wi-Fi is recommended. Back up anyway?'
+      : '目前使用行動網路，備份檔較大，建議連上 Wi-Fi。仍要備份嗎？';
   String get emptyBackupConfirmTitle => isEn ? 'No Markers' : '沒有任何標記';
   String get emptyBackupConfirmContent => isEn
       ? 'You currently have no markers. Back up anyway?\nThis backup may replace an older backup.'

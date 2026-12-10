@@ -2,6 +2,8 @@
 
     <!-- ── 網路 ─────────────────────────────────────────────────────────── -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 備份前判斷是否為行動網路（一般權限，不會跳出詢問視窗） -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- ── 位置（geolocator + permission_handler） ──────────────────────── -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -10,12 +11,30 @@ import '../../data/repositories/backup_repository_impl.dart';
 import '../../domain/backup_guards.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../../domain/entities/restore_entities.dart';
+import '../../domain/repositories/backup_repository.dart';
 import '../../domain/usecases/create_backup.dart';
 import '../../domain/usecases/delete_backup.dart';
 import '../../domain/usecases/get_backup_list.dart';
 import '../../domain/usecases/restore_backup.dart';
 
 part 'backup_provider.g.dart';
+
+/// 建立備份的結果：成功時 [entity] 有值，失敗時 [error] 有值
+typedef BackupOutcome = ({BackupFileEntity? entity, Object? error});
+
+/// 執行備份；只有成功時才記錄「上次備份時間」並清除「尚未備份」旗標。
+/// 失敗時（例如上傳重試用完）兩者都不動，未備份旗標維持原值，例外原樣拋出。
+Future<BackupFileEntity> createBackupAndRecord(
+  BackupRepository repository, {
+  PreferencesService? preferences,
+  DateTime Function()? now,
+}) async {
+  final entity = await CreateBackup(repository).call();
+  final prefs = preferences ?? PreferencesService.instance;
+  await prefs.setLastBackupAt((now ?? DateTime.now)());
+  await prefs.setHasUnbackedChanges(false);
+  return entity;
+}
 
 // ── BackupNotifier ────────────────────────────────────────────────────────────
 //
@@ -74,28 +93,26 @@ class BackupNotifier extends _$BackupNotifier {
     );
   }
 
-  /// 壓縮並上傳至 Drive，成功時回傳 BackupFileEntity（含本機路徑）供 UI 顯示
-  Future<BackupFileEntity?> createBackup() async {
+  /// 壓縮並上傳至 Drive。
+  ///
+  /// - 成功：回傳 (entity, null)，重新載入 Drive 清單
+  /// - 失敗：回傳 (null, error)，由 UI 以 SnackBar 顯示友善文案；
+  ///   清單維持失敗前的 Drive 備份（不把錯誤當成一筆紀錄、也不蓋掉清單），
+  ///   原始例外只寫 log
+  Future<BackupOutcome> createBackup() async {
+    final previous = state.valueOrNull ?? const <BackupFileEntity>[];
     state = const AsyncLoading();
 
-    final result = await AsyncValue.guard<BackupFileEntity>(
-      () => CreateBackup(_repo).call(),
-    );
-
-    // 不論成功或失敗，重新載入清單（成功時清單有新項目）
-    await _refreshList();
-
-    if (result case AsyncError(:final error, :final stackTrace)) {
-      state = AsyncError(error, stackTrace);
-      return null;
+    try {
+      final entity = await createBackupAndRecord(_repo);
+      ref.invalidate(lastBackupAtProvider);
+      await _refreshList(); // 成功時清單有新項目
+      return (entity: entity, error: null);
+    } catch (e, st) {
+      debugPrint('[Backup] 備份失敗：$e\n$st');
+      state = AsyncData(previous);
+      return (entity: null, error: e);
     }
-
-    // 備份成功：記錄備份時間並清除「尚未備份」旗標
-    await PreferencesService.instance.setLastBackupAt(DateTime.now());
-    await PreferencesService.instance.setHasUnbackedChanges(false);
-    ref.invalidate(lastBackupAtProvider);
-
-    return result.valueOrNull;
   }
 
   // ── 還原備份 ────────────────────────────────────────────────────────────────

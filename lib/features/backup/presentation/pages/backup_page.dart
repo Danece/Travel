@@ -5,6 +5,11 @@ import '../../../../core/database/database_snapshot.dart';
 import '../../domain/entities/restore_entities.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/google_auth_service.dart';
+import '../../../../core/services/network_type_service.dart';
+import '../../data/upload/drive_resumable_uploader.dart'
+    show isRetryableUploadError;
+import '../../domain/backup_guards.dart';
+import '../../domain/backup_upload_errors.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../providers/backup_provider.dart';
 
@@ -120,9 +125,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 
   /// 已知錯誤轉成當前語系的訊息；其他錯誤維持原本的 toString()
+  /// （401 / 403 等授權錯誤維持原本的顯示方式）
   static String _errorText(Object? error, AppLocalizations l10n) =>
       switch (error) {
         DatabaseMissingException() => l10n.backupDatabaseMissing,
+        // 上傳重試用完 / 驗證失敗：不顯示原始例外與網址
+        BackupUploadFailedException() => l10n.backupUploadFailed,
+        // 上傳前（查詢資料夾）就斷線：同樣不顯示原始例外與網址
+        final Object e when isRetryableUploadError(e) => l10n.backupNetworkFailed,
         RestoreRejectedException(:final reason) => switch (reason) {
             RestoreRejectReason.databaseMissing =>
               l10n.restoreRejectDatabaseMissing,
@@ -172,12 +182,33 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       if (confirmed != true || !mounted) return;
     }
 
+    // 行動網路：提示一次，使用者確認後才備份；偵測失敗視為非行動網路
+    final proceed = await confirmCellularBackup(
+      isCellular: NetworkTypeService.instance.isCellular,
+      ask: () => mounted
+          ? showCellularBackupDialog(context, l10n)
+          : Future.value(false),
+    );
+    if (!proceed || !mounted) return;
+
     setState(() => _isOperating = true);
 
-    final entity = await notifier.createBackup();
+    final (:entity, :error) = await notifier.createBackup();
 
     if (!mounted) return;
     setState(() => _isOperating = false);
+
+    // 失敗：以 SnackBar 顯示友善文案（清單維持 Drive 上的備份，不把錯誤當成一筆紀錄）
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_errorText(error, l10n)),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: l10n.gotIt, onPressed: () {}),
+        ),
+      );
+      return;
+    }
 
     if (entity != null) {
       final msg = entity.localPath != null
@@ -360,6 +391,32 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         },
       );
 }
+
+// ── 行動網路提示 ──────────────────────────────────────────────────────────────
+
+/// 行動網路備份提示：「仍要備份」回傳 true，「取消」回傳 false，點外面關閉回傳 null
+Future<bool?> showCellularBackupDialog(
+        BuildContext context, AppLocalizations l10n) =>
+    showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.signal_cellular_alt, size: 40),
+        title: Text(l10n.cellularBackupTitle),
+        content: Text(l10n.cellularBackupContent),
+        actions: [
+          TextButton(
+            key: const ValueKey('cellular-backup-cancel'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('cellular-backup-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.emptyBackupConfirmBtn),
+          ),
+        ],
+      ),
+    );
 
 // ── Google 帳號卡 ──────────────────────────────────────────────────────────────
 

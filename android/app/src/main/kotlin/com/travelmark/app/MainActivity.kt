@@ -2,6 +2,8 @@ package com.travelmark.app
 
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +23,8 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "com.travelmark.app/downloads"
         // 地點搜尋：提供 Places API 所需的金鑰與 App 識別
         private const val PLACES_CHANNEL = "com.travelmark.app/places"
+        // 網路類型：備份前判斷是否為行動網路
+        private const val NETWORK_CHANNEL = "com.travelmark.app/network"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,6 +35,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "isCellular") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    result.success(isCellular())
+                } catch (e: Exception) {
+                    // 偵測失敗：Dart 端視為非行動網路
+                    result.error("NETWORK_ERROR", e.message, null)
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PLACES_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -103,6 +121,19 @@ class MainActivity : FlutterActivity() {
         } ?: ""
 
         return mapOf("apiKey" to apiKey, "packageName" to packageName, "certSha1" to certSha1)
+    }
+
+    /**
+     * 目前的預設網路是否走行動網路。
+     * Wi-Fi、乙太網路回傳 false；沒有網路或取不到資訊也回傳 false。
+     */
+    private fun isCellular(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        ) return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
     }
 
     private fun readFileBytes(path: String): ByteArray {

@@ -12,3 +12,22 @@ bool shouldConfirmEmptyBackup({
   required int existingBackupCount,
 }) =>
     markerCount == 0 && existingBackupCount > 0;
+
+/// 備份前的行動網路提示，回傳是否繼續備份。
+///
+/// - 不是行動網路（含偵測失敗）→ 直接繼續，不提示
+/// - 行動網路 → 提示一次（[ask]），使用者選「仍要備份」才繼續；
+///   選取消或關閉對話框（null）則不備份
+Future<bool> confirmCellularBackup({
+  required Future<bool> Function() isCellular,
+  required Future<bool?> Function() ask,
+}) async {
+  bool cellular;
+  try {
+    cellular = await isCellular();
+  } catch (_) {
+    cellular = false; // 偵測失敗：視為非行動網路
+  }
+  if (!cellular) return true;
+  return await ask() == true;
+}
