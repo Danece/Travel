@@ -159,7 +159,8 @@ void main() {
       expect(find.text('平均每日 ¥30,000（共 3 天）'), findsOneWidget);
     });
 
-    testWidgets('未達成地點可直接切換狀態', (tester) async {
+    // UX 批次 B：狀態切換只保留旅程詳情的地點「⋮」，總結頁的標籤只顯示
+    testWidgets('未達成地點：狀態標籤只顯示，點擊不再改狀態', (tester) async {
       await pump(tester);
       final row = find.byKey(const ValueKey('summary-unachieved-c'));
       await scrollTo(tester, row);
@@ -169,10 +170,11 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('stop-status-c')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('stop-status-option-arrived')));
-      await tester.pumpAndSettle();
-      expect(repo.stops['c']!.status, StopStatus.arrived);
-      expect(row, findsNothing, reason: '已到達後從未達成清單移除');
+      expect(find.byKey(const ValueKey('stop-status-option-arrived')),
+          findsNothing,
+          reason: '不開啟狀態選單');
+      expect(repo.stops['c']!.status, StopStatus.pending);
+      expect(row, findsOneWidget);
     });
 
     testWidgets('計畫外到訪：只算旅程期間、未綁定的標記；展開後可進入標記詳情', (tester) async {
@@ -214,7 +216,7 @@ void main() {
     repo.trips['t'] = repo.trips['t']!.copyWith(status: TripStatus.ongoing);
     await pump(tester, location: '/trips/t');
     expect(find.byKey(const ValueKey('trip-done-summary')), findsNothing);
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byKey(const ValueKey('trip-detail-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('查看總結'));
     await tester.pumpAndSettle();

@@ -26,7 +26,7 @@ import '../widgets/trip_widgets.dart';
 // 所以把旅程改回進行中、再改回已完成，總結都還在。
 //   1. 達成率（可切換「略過的地點不計入」）
 //   2. 花費：總額、預算差額、分類占比橫條、每日花費、平均每日
-//   3. 未達成地點：點狀態標籤直接切換
+//   3. 未達成地點：狀態標籤只顯示（變更狀態統一在旅程詳情的地點「⋮」）
 //   4. 計畫外到訪：點擊展開標記清單，點標記進入標記詳情（只讀取）
 //   5. 每日到達明細
 // 空資料都顯示友善文案，不會出現 NaN 或空白。
@@ -45,18 +45,6 @@ class _TripSummaryPageState extends ConsumerState<TripSummaryPage> {
   bool _excludeSkipped = false;
 
   String get tripId => widget.tripId;
-
-  Future<void> _changeStatus(TripStopEntity stop, AppLocalizations l10n) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final status = await showStopStatusSheet(context, stop, l10n);
-    if (status == null || status == stop.status || !mounted) return;
-    try {
-      await ref.read(tripNotifierProvider.notifier).setStopStatus(stop.id, status);
-    } catch (e) {
-      messenger.showSnackBar(
-          SnackBar(content: Text('${l10n.stopStatusChangeFailed}：$e')));
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +99,6 @@ class _TripSummaryPageState extends ConsumerState<TripSummaryPage> {
           stops: unachievedStops(stops),
           hasStops: stops.isNotEmpty,
           l10n: l10n,
-          onTapStatus: (s) => _changeStatus(s, l10n),
         ),
         _UnplannedCard(tripId: trip.id, l10n: l10n),
         _DailyArrivalCard(
@@ -411,13 +398,11 @@ class _UnachievedCard extends StatelessWidget {
     required this.stops,
     required this.hasStops,
     required this.l10n,
-    required this.onTapStatus,
   });
 
   final List<TripStopEntity> stops;
   final bool hasStops;
   final AppLocalizations l10n;
-  final ValueChanged<TripStopEntity> onTapStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -441,8 +426,8 @@ class _UnachievedCard extends StatelessWidget {
                                     decoration: TextDecoration.lineThrough)
                                 : null),
                         subtitle: Text(l10n.tripDayTab(s.dayIndex + 1)),
-                        trailing: StopStatusChip(
-                            stop: s, l10n: l10n, onTap: () => onTapStatus(s)),
+                        // 只顯示狀態，不可點擊切換
+                        trailing: StopStatusChip(stop: s, l10n: l10n),
                       ),
                   ],
                 ),

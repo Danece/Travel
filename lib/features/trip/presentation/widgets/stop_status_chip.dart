@@ -14,18 +14,21 @@ bool isArrivalMarkerDeleted(TripStopEntity stop) =>
     stop.arrivalSource == ArrivalSource.auto &&
     stop.markerId == null;
 
-/// 可點擊的狀態標籤：待前往 / 已到達 / 略過
+/// 狀態標籤：待前往 / 已到達 / 略過（[onTap] 為 null 時只顯示）
 class StopStatusChip extends StatelessWidget {
   const StopStatusChip({
     super.key,
     required this.stop,
     required this.l10n,
-    required this.onTap,
+    this.onTap,
   });
 
   final TripStopEntity stop;
   final AppLocalizations l10n;
-  final VoidCallback onTap;
+
+  /// 點擊時呼叫；null 時只顯示（不可點、不顯示下拉箭頭）。
+  /// 目前各頁都只顯示，變更狀態統一在地點的「⋮」選單
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +67,8 @@ class StopStatusChip extends StatelessWidget {
               Text(l10n.stopStatusLabel(stop.status),
                   style: TextStyle(
                       fontSize: 12, color: fg, fontWeight: FontWeight.w600)),
-              Icon(Icons.arrow_drop_down, size: 16, color: fg),
+              if (onTap != null)
+                Icon(Icons.arrow_drop_down, size: 16, color: fg),
             ],
           ),
         ),

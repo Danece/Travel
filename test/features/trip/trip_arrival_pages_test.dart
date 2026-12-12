@@ -116,7 +116,7 @@ void main() {
   }
 
   Future<void> openRematch(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byKey(const ValueKey('trip-detail-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('重新比對標記'));
     await tester.pumpAndSettle();
@@ -193,7 +193,9 @@ void main() {
       await pumpDetail(tester);
       expect(find.text('待前往'), findsNWidgets(2));
 
-      await tester.tap(find.byKey(const ValueKey('stop-status-a')));
+      await tester.tap(find.byKey(const ValueKey('stop-menu-a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('action-menu-extra-status')));
       await tester.pumpAndSettle();
       expect(find.text('已到達（手動）'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('stop-status-option-skipped')));
@@ -206,7 +208,9 @@ void main() {
 
     testWidgets('選擇目前相同的狀態不寫入', (tester) async {
       await pumpDetail(tester);
-      await tester.tap(find.byKey(const ValueKey('stop-status-a')));
+      await tester.tap(find.byKey(const ValueKey('stop-menu-a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('action-menu-extra-status')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('stop-status-option-pending')));
       await tester.pumpAndSettle();

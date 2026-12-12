@@ -29,6 +29,38 @@ class AppLocalizations {
   String get save => isEn ? 'Save' : '儲存';
   String get retry => isEn ? 'Retry' : '重試';
   String get gotIt => isEn ? 'Got it' : '知道了';
+
+  // ── 共用「⋮」選單（core/widgets/action_menu.dart）─────────────────────────
+  String get actionMore => isEn ? 'More actions' : '更多操作';
+  String get actionEdit => isEn ? 'Edit' : '編輯';
+  String get actionShare => isEn ? 'Share' : '分享';
+
+  // ── 共用刪除確認對話框（core/widgets/delete_confirm_dialog.dart）─────────
+  // 標題、按鈕、結尾提醒全 App 統一；內文說明會一併刪除 / 保留的內容
+  String get deleteTitleTrip => isEn ? 'Delete trip' : '刪除旅程';
+  String get deleteTitleStop => isEn ? 'Delete stop' : '刪除地點';
+  String get deleteTitleExpense => isEn ? 'Delete expense' : '刪除花費';
+  String get deleteTitleMarker => isEn ? 'Delete marker' : '刪除標記';
+  String get deleteTitlePhoto => isEn ? 'Delete photo' : '刪除照片';
+  String deleteQuestion(String? name) => name == null || name.isEmpty
+      ? (isEn ? 'Delete this item?' : '確定要刪除嗎？')
+      : (isEn ? 'Delete "$name"?' : '確定要刪除「$name」嗎？');
+  String get deleteEffectTrip => isEn
+      ? 'All stops and expenses of this trip will be deleted too. No markers will be deleted.'
+      : '會一併刪除此旅程的所有地點與花費，不會刪除任何標記。';
+  String get deleteEffectStop => isEn
+      ? 'Expenses linked to this stop are kept but will no longer be linked to any stop. No markers will be deleted.'
+      : '關聯此地點的花費會保留，但不再關聯任何地點；不會刪除任何標記。';
+  String get deleteEffectExpense =>
+      isEn ? 'Only this expense will be deleted.' : '只會刪除這一筆花費。';
+  String get deleteEffectMarker => isEn
+      ? 'Only this marker will be deleted. Trip stops created from it are kept.'
+      : '只會刪除這個標記；旅程中來自此標記的地點會保留。';
+  String get deleteEffectPhoto => isEn
+      ? 'Only this photo will be removed from the marker.'
+      : '只會從這個標記移除這張照片。';
+  String get deleteIrreversible =>
+      isEn ? 'This cannot be undone.' : '此操作無法復原。';
   String get errorPrefix => isEn ? 'Error: ' : '錯誤：';
   String get loadFailed => isEn ? 'Load failed' : '載入失敗';
   String get signIn => isEn ? 'Sign In' : '登入';

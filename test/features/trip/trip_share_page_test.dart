@@ -133,7 +133,7 @@ void main() {
 
   testWidgets('旅程詳情選單「分享」進入預覽頁，預覽為分享卡片', (tester) async {
     await pump(tester, location: '/trips/t');
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byKey(const ValueKey('trip-detail-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('分享'));
     await tester.pumpAndSettle();

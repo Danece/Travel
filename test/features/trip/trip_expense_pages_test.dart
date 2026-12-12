@@ -57,8 +57,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // 唯一的新增入口「新增」→ 記一筆
   Future<void> tapFab(WidgetTester tester) async {
-    await tester.tap(find.byKey(const ValueKey('fab-add-expense')));
+    await tester.tap(find.byKey(const ValueKey('fab-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('add-menu-expense')));
     await tester.pumpAndSettle();
   }
 
@@ -74,12 +77,13 @@ void main() {
           category: category);
 
   group('記一筆', () {
-    testWidgets('浮動按鈕常駐（Day 分頁與花費分頁）', (tester) async {
+    testWidgets('唯一的新增入口「新增」常駐（Day 分頁與花費分頁）', (tester) async {
       await pumpDetail(tester);
-      expect(find.byKey(const ValueKey('fab-add-expense')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fab-add')), findsOneWidget);
       await openExpenseTab(tester);
-      expect(find.byKey(const ValueKey('fab-add-expense')), findsOneWidget);
-      expect(find.text('從地圖新增'), findsNothing, reason: '花費分頁不顯示新增地點按鈕');
+      expect(find.byKey(const ValueKey('fab-add')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fab-add-expense')), findsNothing,
+          reason: '舊的「記一筆」浮動按鈕已移除');
     });
 
     testWidgets('輸入金額、選分類 → 存檔後留在原頁並顯示「已記錄 ¥1,200」',
@@ -240,16 +244,23 @@ void main() {
 
     testWidgets('刪除需確認：取消不刪、確認才刪', (tester) async {
       await openE1(tester);
-      await tester.tap(find.byKey(const ValueKey('expense-delete')));
+      await tester.tap(find.byKey(const ValueKey('expense-sheet-menu')));
       await tester.pumpAndSettle();
-      expect(find.text('刪除這筆花費？'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('action-menu-delete')));
+      await tester.pumpAndSettle();
+      // 共用刪除確認對話框
+      expect(find.text('刪除花費'), findsWidgets);
+      expect(find.text('確定要刪除嗎？\n只會刪除這一筆花費。\n此操作無法復原。'),
+          findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(repo.expenses, contains('e1'));
 
-      await tester.tap(find.byKey(const ValueKey('expense-delete')));
+      await tester.tap(find.byKey(const ValueKey('expense-sheet-menu')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, '刪除'));
+      await tester.tap(find.byKey(const ValueKey('action-menu-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('delete-confirm-ok')));
       await tester.pumpAndSettle();
       expect(repo.expenses, isEmpty);
       expect(find.text('已刪除花費'), findsOneWidget);
@@ -269,9 +280,11 @@ void main() {
     testWidgets('刪除時花費已不存在 → 顯示「這筆花費已不存在」', (tester) async {
       await openE1(tester);
       repo.expenses.remove('e1');
-      await tester.tap(find.byKey(const ValueKey('expense-delete')));
+      await tester.tap(find.byKey(const ValueKey('expense-sheet-menu')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, '刪除'));
+      await tester.tap(find.byKey(const ValueKey('action-menu-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('delete-confirm-ok')));
       await tester.pumpAndSettle();
       expect(find.text('這筆花費已不存在'), findsOneWidget);
     });

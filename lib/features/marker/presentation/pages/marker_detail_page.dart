@@ -13,6 +13,8 @@ import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/utils/photo_storage.dart';
+import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../../core/widgets/weather_condition_picker.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
@@ -113,27 +115,10 @@ class _MarkerDetailPageState extends ConsumerState<MarkerDetailPage> {
     }
   }
 
+  /// 長按照片 → 共用對話框確認後移除這張照片（照片檔處理與原本相同）
   Future<void> _removePhoto(int index) async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.removePhoto),
-        content: Text(l10n.removePhotoConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.remove,
-                style: const TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final confirmed = await confirmDelete(context, target: DeleteTarget.photo);
+    if (!confirmed || !mounted) return;
 
     // 以「解析後路徑」比對要刪除的項目，資料庫仍以原始儲存字串移除該筆，
     // 避免舊路徑／新路徑不一致導致刪不掉或刪錯
@@ -195,29 +180,11 @@ class _MarkerDetailPageState extends ConsumerState<MarkerDetailPage> {
     }
   }
 
+  /// AppBar「⋮」→ 刪除：共用對話框確認後刪除（刪除行為與原本相同）
   Future<void> _deleteMarker() async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.delete_forever_outlined,
-            size: 40, color: Colors.red),
-        title: Text(l10n.deleteMarkerTitle),
-        content: Text(l10n.deleteMarkerContent(_marker.title)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final confirmed = await confirmDelete(context,
+        target: DeleteTarget.marker, name: _marker.title);
+    if (!confirmed || !mounted) return;
 
     setState(() => _isBusy = true);
     await ref.read(markerNotifierProvider.notifier).remove(_marker.id);
@@ -232,25 +199,14 @@ class _MarkerDetailPageState extends ConsumerState<MarkerDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_marker.title, overflow: TextOverflow.ellipsis),
+        // AppBar 只放一個共用「⋮」：編輯、分享、刪除（文字皆來自語系檔）
         actions: [
-          // 分享旅遊卡片
-          IconButton(
-            tooltip: '分享旅遊卡片',
-            icon: const Icon(Icons.ios_share_outlined),
-            onPressed: _isBusy
-                ? null
-                : () => showShareBottomSheet(context, _marker),
-          ),
-          IconButton(
-            tooltip: l10n.editTooltip,
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: _isBusy ? null : _goToEdit,
-          ),
-          IconButton(
-            tooltip: l10n.deleteTooltip,
-            icon: const Icon(Icons.delete_outline),
-            color: Colors.red[400],
-            onPressed: _isBusy ? null : _deleteMarker,
+          ActionMenuButton(
+            key: const ValueKey('marker-detail-menu'),
+            enabled: !_isBusy,
+            onEdit: _goToEdit,
+            onShare: () => showShareBottomSheet(context, _marker),
+            onDelete: _deleteMarker,
           ),
         ],
       ),

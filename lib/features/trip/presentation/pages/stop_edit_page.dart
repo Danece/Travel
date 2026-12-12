@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/presentation/models/map_picker_result.dart';
 import '../../../marker/presentation/pages/map_picker_page.dart';
@@ -204,27 +206,11 @@ class _StopEditPageState extends ConsumerState<StopEditPage> {
     }
   }
 
+  /// AppBar「⋮」→ 刪除：共用對話框確認後刪除（刪除行為與原本相同）
   Future<void> _delete() async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.stopDelete),
-        content: Text(l10n.stopDeleteConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final confirmed = await confirmDelete(context,
+        target: DeleteTarget.stop, name: widget.stop!.name);
+    if (!confirmed || !mounted) return;
 
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -249,11 +235,13 @@ class _StopEditPageState extends ConsumerState<StopEditPage> {
       appBar: AppBar(
         title: Text(_isEdit ? l10n.stopEdit : l10n.stopNew),
         actions: [
+          // 編輯時：AppBar 共用「⋮」，只有刪除
           if (_isEdit)
-            IconButton(
-              tooltip: l10n.stopDelete,
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _saving ? null : _delete,
+            ActionMenuButton(
+              key: const ValueKey('stop-edit-menu'),
+              enabled: !_saving,
+              onDelete: _delete,
+              deleteLabel: l10n.stopDelete,
             ),
           TextButton(
             onPressed: _saving ? null : _save,

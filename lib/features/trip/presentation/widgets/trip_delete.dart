@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 
-// ── 刪除旅程：三個入口（列表 ⋮ / 左滑、詳情頁選單、編輯表單）共用 ─────────────
+// ── 刪除旅程：入口（列表 ⋮、詳情頁 ⋮、編輯表單）共用 ─────────────────────────
 //
 // 只刪除旅程本身，地點與花費由資料庫外鍵連動刪除；不會碰任何標記。
 
@@ -26,31 +27,13 @@ enum TripDeleteOutcome {
   failed,
 }
 
-/// 刪除確認 Dialog；確認回傳 true
+/// 刪除確認 Dialog（共用的 confirmDelete）；確認回傳 true
 Future<bool> confirmTripDelete(
   BuildContext context,
   TripEntity trip,
   AppLocalizations l10n,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.tripDelete),
-        content: Text(l10n.tripDeleteConfirm(trip.name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.delete),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+) =>
+    confirmDelete(context, target: DeleteTarget.trip, name: trip.name);
 
 /// 呼叫 TripNotifier.deleteTrip，並把例外轉成結果（不會拋出）
 Future<(TripDeleteOutcome, Object?)> runTripDelete(

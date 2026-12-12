@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/action_menu.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_expense_entity.dart';
@@ -118,13 +119,19 @@ class TripExpenseList extends StatelessWidget {
     required this.expenses,
     required this.l10n,
     required this.onTapExpense,
+    required this.onDeleteExpense,
   });
 
   final TripEntity trip;
   final List<TripStopEntity> stops;
   final List<TripExpenseEntity> expenses;
   final AppLocalizations l10n;
+
+  /// 點整列或「⋮」→ 編輯：開啟記帳表單
   final ValueChanged<TripExpenseEntity> onTapExpense;
+
+  /// 「⋮」→ 刪除：由呼叫端以共用對話框確認後刪除
+  final ValueChanged<TripExpenseEntity> onDeleteExpense;
 
   static final _dayFormat = DateFormat('yyyy/MM/dd');
   static final _timeFormat = DateFormat('HH:mm');
@@ -183,6 +190,7 @@ class TripExpenseList extends StatelessWidget {
               time: _timeFormat.format(e.spentAt),
               l10n: l10n,
               onTap: () => onTapExpense(e),
+              onDelete: () => onDeleteExpense(e),
             ),
         ],
       ],
@@ -199,6 +207,7 @@ class _ExpenseTile extends StatelessWidget {
     required this.time,
     required this.l10n,
     required this.onTap,
+    required this.onDelete,
   });
 
   final TripExpenseEntity expense;
@@ -207,6 +216,7 @@ class _ExpenseTile extends StatelessWidget {
   final String time;
   final AppLocalizations l10n;
   final VoidCallback onTap;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -230,9 +240,22 @@ class _ExpenseTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Text(
-        formatTripMoney(expense.amount, currency),
-        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      // 金額 ＋ 尾端共用「⋮」：編輯、刪除（點整列也是編輯）
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            formatTripMoney(expense.amount, currency),
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          ActionMenuButton(
+            key: ValueKey('expense-menu-${expense.id}'),
+            dense: true,
+            onEdit: onTap,
+            onDelete: onDelete,
+          ),
+        ],
       ),
     );
   }

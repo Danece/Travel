@@ -90,7 +90,9 @@ void main() {
   group('選已有標記', () {
     testWidgets('列出標記；已加入的顯示「已加入」且不可選', (tester) async {
       await pumpDetail(tester);
-      await tester.tap(find.text('選已有標記'));
+      await tester.tap(find.byKey(const ValueKey('fab-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMarkers')));
       await tester.pumpAndSettle();
 
       expect(find.text('從已有標記挑選'), findsOneWidget);
@@ -112,7 +114,9 @@ void main() {
 
     testWidgets('標題搜尋有 300ms debounce；國家篩選', (tester) async {
       await pumpDetail(tester);
-      await tester.tap(find.text('選已有標記'));
+      await tester.tap(find.byKey(const ValueKey('fab-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMarkers')));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), '東京');
@@ -139,7 +143,9 @@ void main() {
     testWidgets('多選後加入「目前選中的 Day」，顯示結果，且只讀取標記', (tester) async {
       await pumpDetail(tester);
       await openDay(tester, 2);
-      await tester.tap(find.text('選已有標記'));
+      await tester.tap(find.byKey(const ValueKey('fab-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMarkers')));
       await tester.pumpAndSettle();
       expect(find.text('加入到 Day 2'), findsOneWidget);
 
@@ -162,7 +168,9 @@ void main() {
 
     testWidgets('部分已存在被略過 → 「已加入 N 個地點（略過 M 個已存在）」', (tester) async {
       await pumpDetail(tester);
-      await tester.tap(find.text('選已有標記'));
+      await tester.tap(find.byKey(const ValueKey('fab-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMarkers')));
       await tester.pumpAndSettle();
       await tester.tap(pickTile('淺草寺'));
       await tester.tap(pickTile('東京鐵塔'));
@@ -220,7 +228,9 @@ void main() {
       ];
       await pumpDetail(tester);
       await openDay(tester, 3);
-      await tester.tap(find.text('從地圖新增'));
+      await tester.tap(find.byKey(const ValueKey('fab-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMap')));
       await tester.pumpAndSettle();
 
       expect(find.text('新增地點'), findsOneWidget);
@@ -259,7 +269,9 @@ void main() {
             placeName: '淺草寺'),
       ];
       await pumpDetail(tester);
-      await tester.tap(find.text('從地圖新增'));
+      await tester.tap(find.byKey(const ValueKey('fab-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMap')));
       await tester.pumpAndSettle();
 
       final name = find.widgetWithText(TextFormField, '地點名稱');
@@ -272,7 +284,9 @@ void main() {
 
     testWidgets('取消選點 → 不開啟新增頁', (tester) async {
       await pumpDetail(tester);
-      await tester.tap(find.text('從地圖新增'));
+      await tester.tap(find.byKey(const ValueKey('fab-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMap')));
       await tester.pumpAndSettle();
       expect(pickCalls, 1);
       expect(find.byType(StopEditPage), findsNothing);
@@ -335,16 +349,24 @@ void main() {
       await pumpDetail(tester);
       await openStop(tester, '地點 b');
 
-      await tester.tap(find.byTooltip('刪除地點'));
+      await tester.tap(find.byKey(const ValueKey('stop-edit-menu')));
       await tester.pumpAndSettle();
-      expect(find.text('刪除此地點？不會刪除任何標記。'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('action-menu-delete')));
+      await tester.pumpAndSettle();
+      expect(
+          find.text('確定要刪除「地點 b」嗎？\n'
+              '關聯此地點的花費會保留，但不再關聯任何地點；不會刪除任何標記。\n'
+              '此操作無法復原。'),
+          findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(repo.stops.containsKey('b'), isTrue);
 
-      await tester.tap(find.byTooltip('刪除地點'));
+      await tester.tap(find.byKey(const ValueKey('stop-edit-menu')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '刪除'));
+      await tester.tap(find.byKey(const ValueKey('action-menu-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('delete-confirm-ok')));
       await tester.pumpAndSettle();
 
       expect(repo.stops.containsKey('b'), isFalse);

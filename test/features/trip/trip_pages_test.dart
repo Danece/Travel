@@ -154,18 +154,24 @@ void main() {
       expect(find.text('日期未設定'), findsOneWidget);
     });
 
-    testWidgets('左滑刪除：確認文案正確，取消不刪、確認才刪', (tester) async {
+    testWidgets('⋮ 刪除：共用對話框文案正確，取消不刪、確認才刪', (tester) async {
       repo.trips['t'] = testTrip('t', name: '東京');
       await pumpApp(tester, '/trips');
 
-      Future<void> swipe() async {
-        await tester.drag(find.text('東京'), const Offset(-600, 0));
+      // 左滑刪除已移除，改由卡片尾端「⋮」→ 刪除
+      Future<void> openDelete() async {
+        await tester.tap(find.byKey(const ValueKey('trip-card-menu-t')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('action-menu-delete')));
         await tester.pumpAndSettle();
       }
 
-      await swipe();
+      await openDelete();
+      expect(find.text('刪除旅程'), findsOneWidget, reason: '對話框標題');
       expect(
-        find.text('刪除旅程「東京」？只會刪除此旅程的計畫與花費，不會刪除任何標記。'),
+        find.text('確定要刪除「東京」嗎？\n'
+            '會一併刪除此旅程的所有地點與花費，不會刪除任何標記。\n'
+            '此操作無法復原。'),
         findsOneWidget,
       );
       await tester.tap(find.text('取消'));
@@ -173,8 +179,8 @@ void main() {
       expect(repo.deletedTripIds, isEmpty);
       expect(find.text('東京'), findsOneWidget);
 
-      await swipe();
-      await tester.tap(find.widgetWithText(FilledButton, '刪除'));
+      await openDelete();
+      await tester.tap(find.byKey(const ValueKey('delete-confirm-ok')));
       await tester.pumpAndSettle();
       expect(repo.deletedTripIds, ['t']);
       expect(find.text('東京'), findsNothing);

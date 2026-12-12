@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_expense_entity.dart';
@@ -252,25 +254,11 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
     }
   }
 
+  /// 標題列「⋮」→ 刪除：共用對話框確認後刪除（刪除行為與原本相同）
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: Text(l10n.expenseDeleteConfirm),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.cancel)),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: Text(l10n.expenseDelete),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+    final ok = await confirmDelete(context, target: DeleteTarget.expense);
+    if (!ok || !mounted) return;
     setState(() => _busy = true);
     try {
       await ref
@@ -316,12 +304,13 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                     child: Text(_isEdit ? l10n.expenseEdit : l10n.expenseAdd,
                         style: theme.textTheme.titleLarge),
                   ),
+                  // 編輯時：標題列共用「⋮」，只有刪除
                   if (_isEdit)
-                    IconButton(
-                      key: const ValueKey('expense-delete'),
-                      tooltip: l10n.expenseDelete,
-                      onPressed: _busy ? null : _delete,
-                      icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    ActionMenuButton(
+                      key: const ValueKey('expense-sheet-menu'),
+                      enabled: !_busy,
+                      onDelete: _delete,
+                      deleteLabel: l10n.expenseDelete,
                     ),
                 ],
               ),

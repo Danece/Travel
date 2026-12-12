@@ -70,6 +70,14 @@ extension TripL10n on AppLocalizations {
       isEn ? 'Nothing planned for this day yet' : '這一天還沒有行程';
   String get tripBudgetNotSet => isEn ? 'No budget' : '未設定預算';
   String get tripAddFromMap => isEn ? 'Add from map' : '從地圖新增';
+  // 旅程詳情唯一的新增入口：浮動按鈕「新增」與其選單
+  String get tripAddMenu => isEn ? 'Add' : '新增';
+  String get tripAddStopFromMap =>
+      isEn ? 'Add stop from map' : '從地圖新增地點';
+  String get tripAddStopFromMarkers =>
+      isEn ? 'Pick from markers' : '從標記挑選';
+  // 地點「⋮」選單的「變更狀態」（唯一的狀態切換入口）
+  String get stopChangeStatus => isEn ? 'Change status' : '變更狀態';
   String get tripPickMarkers => isEn ? 'Pick markers' : '選已有標記';
   String get tripFromMarker => isEn ? 'From marker' : '來自標記';
   String get tripReorderFailed => isEn ? 'Failed to reorder' : '排序失敗';

@@ -21,7 +21,10 @@ import 'package:travel_mark/features/trip/presentation/providers/trip_provider.d
 
 import 'support/fake_trip_repository.dart';
 
-const _confirmText = '刪除旅程「東京」？只會刪除此旅程的計畫與花費，不會刪除任何標記。';
+// 共用刪除確認對話框的內文（標題「刪除旅程」）
+const _confirmText = '確定要刪除「東京」嗎？\n'
+    '會一併刪除此旅程的所有地點與花費，不會刪除任何標記。\n'
+    '此操作無法復原。';
 
 void main() {
   late FakeTripRepository repo;
@@ -76,7 +79,7 @@ void main() {
   }
 
   Future<void> openDetailMenuDelete(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byKey(const ValueKey('trip-detail-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('刪除旅程').last);
     await tester.pumpAndSettle();
@@ -84,7 +87,7 @@ void main() {
 
   Future<void> confirm(WidgetTester tester) async {
     expect(find.text(_confirmText), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, '刪除'));
+    await tester.tap(find.byKey(const ValueKey('delete-confirm-ok')));
     await tester.pumpAndSettle();
   }
 
@@ -106,7 +109,7 @@ void main() {
   group('詳情頁更多選單', () {
     testWidgets('選單包含「編輯旅程」「刪除旅程」；編輯可進入表單', (tester) async {
       await pumpApp(tester, '/trips/t');
-      await tester.tap(find.byTooltip('更多'));
+      await tester.tap(find.byKey(const ValueKey('trip-detail-menu')));
       await tester.pumpAndSettle();
       expect(find.text('編輯旅程'), findsWidgets);
       expect(find.text('刪除旅程'), findsOneWidget);
@@ -154,20 +157,20 @@ void main() {
       expect(find.text('這趟旅程已不存在'), findsOneWidget);
     });
 
-    testWidgets('刪除期間選單與編輯按鈕停用，不可重複刪除', (tester) async {
+    testWidgets('刪除期間選單停用（顯示轉圈），不可重複刪除', (tester) async {
       repo.deleteGate = Completer<void>();
       await pumpApp(tester, '/trips/t');
       await openDetailMenuDelete(tester);
-      await tester.tap(find.widgetWithText(FilledButton, '刪除'));
+      await tester.tap(find.byKey(const ValueKey('delete-confirm-ok')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      final menu = tester.widget<PopupMenuButton<Object?>>(
-          find.byWidgetPredicate((w) => w is PopupMenuButton));
+      final menu = tester.widget<PopupMenuButton<Object?>>(find.descendant(
+          of: find.byKey(const ValueKey('trip-detail-menu')),
+          matching: find.byWidgetPredicate((w) => w is PopupMenuButton)));
       expect(menu.enabled, isFalse);
-      final edit = tester.widget<IconButton>(
-          find.widgetWithIcon(IconButton, Icons.edit_outlined));
-      expect(edit.onPressed, isNull);
+      // AppBar 不再有獨立的編輯圖示
+      expect(find.widgetWithIcon(IconButton, Icons.edit_outlined), findsNothing);
       expect(repo.deleteCalls, 1);
 
       repo.deleteGate!.complete();
@@ -241,7 +244,7 @@ void main() {
 
       await tester.tap(deleteButton());
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '刪除'));
+      await tester.tap(find.byKey(const ValueKey('delete-confirm-ok')));
       await tester.pump();
 
       expect(tester.widget<TextButton>(deleteButton()).onPressed, isNull);
@@ -257,7 +260,7 @@ void main() {
   });
 
   // ══════════════════════════════════════════════════════════════════════════
-  // c. 列表卡片 ⋮ 選單（保留左滑刪除）
+  // c. 列表卡片 ⋮ 選單（已移除左滑刪除）
   // ══════════════════════════════════════════════════════════════════════════
 
   group('列表卡片選單', () {
@@ -311,13 +314,14 @@ void main() {
       expect(find.text('東京'), findsNothing);
     });
 
-    testWidgets('左滑刪除仍可使用', (tester) async {
+    testWidgets('已移除左滑刪除：左滑不出現確認框、不刪除', (tester) async {
       await pumpApp(tester, '/trips');
+      expect(find.byType(Dismissible), findsNothing);
       await tester.drag(find.text('東京'), const Offset(-600, 0));
       await tester.pumpAndSettle();
-      await confirm(tester);
-      expect(repo.trips, isEmpty);
-      expect(find.text('東京'), findsNothing);
+      expect(find.byKey(const ValueKey('delete-confirm-dialog')), findsNothing);
+      expect(repo.deleteCalls, 0);
+      expect(find.text('東京'), findsOneWidget);
     });
   });
 }

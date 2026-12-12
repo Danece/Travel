@@ -9,6 +9,8 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
+import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
 import '../../domain/entities/marker_entity.dart';
@@ -437,7 +439,8 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
                             marker: markers[i],
                             l10n: l10n,
                             onTap: () => _navigateToDetail(markers[i]),
-                            onDelete: () => _deleteMarker(markers[i]),
+                            onEdit: () => _navigateToEdit(markers[i]),
+                            onDelete: () => _confirmAndDelete(markers[i]),
                             onShare: () =>
                                 showShareBottomSheet(context, markers[i]),
                           ),
@@ -472,6 +475,25 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
       ),
     );
     if (mounted) ref.invalidate(markerNotifierProvider);
+  }
+
+  /// ⋮「編輯」：與詳情頁相同的編輯頁，返回後重新整理清單
+  Future<void> _navigateToEdit(MarkerEntity marker) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => EditMarkerPage(marker: marker)),
+    );
+    if (mounted) ref.invalidate(markerNotifierProvider);
+  }
+
+  /// ⋮「刪除」：共用對話框確認後才刪除；刪除行為與原本相同
+  /// （MarkerNotifier.remove：刪除資料列並設定備份旗標，不動照片檔）
+  Future<void> _confirmAndDelete(MarkerEntity marker) async {
+    if (!await confirmDelete(context,
+        target: DeleteTarget.marker, name: marker.title)) {
+      return;
+    }
+    if (!mounted) return;
+    await _deleteMarker(marker);
   }
 
   Future<void> _deleteMarker(MarkerEntity marker) async {
@@ -522,10 +544,14 @@ class _FilterChipButton extends StatelessWidget {
 
 // ── 地標卡片 ───────────────────────────────────────────────────────────────────
 
+// 點卡片進詳情；其他操作只放尾端共用「⋮」選單（編輯、分享、刪除），
+// 不提供左滑刪除，也不再有獨立的分享按鈕。
+
 class _MarkerCard extends StatelessWidget {
   const _MarkerCard({
     required this.marker,
     required this.onTap,
+    required this.onEdit,
     required this.onDelete,
     required this.onShare,
     required this.l10n,
@@ -533,55 +559,17 @@ class _MarkerCard extends StatelessWidget {
 
   final MarkerEntity marker;
   final VoidCallback onTap;
+  final VoidCallback onEdit;
+
+  /// ⋮「刪除」：會自行顯示共用的確認對話框
   final VoidCallback onDelete;
   final VoidCallback onShare;
   final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
-    return Dismissible(
+    return KeyedSubtree(
       key: ValueKey(marker.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.red[400],
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.delete_outline, color: Colors.white, size: 26),
-            const SizedBox(height: 2),
-            Text(l10n.swipeToDelete,
-                style:
-                    const TextStyle(color: Colors.white, fontSize: 11)),
-          ],
-        ),
-      ),
-      confirmDismiss: (_) async {
-        return await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.deleteMarker),
-            content: Text(l10n.deleteMarkerConfirm(marker.title)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.cancel),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.delete),
-              ),
-            ],
-          ),
-        );
-      },
-      onDismissed: (_) => onDelete(),
       child: Card(
         margin: const EdgeInsets.symmetric(vertical: 4),
         shape: RoundedRectangleBorder(
@@ -652,27 +640,13 @@ class _MarkerCard extends StatelessWidget {
                   ),
                 ),
 
-                // 分享按鈕 + 導向箭頭
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: IconButton(
-                        icon: const Icon(Icons.ios_share_outlined, size: 17),
-                        onPressed: onShare,
-                        tooltip: '分享',
-                        padding: EdgeInsets.zero,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ],
+                // 尾端共用「⋮」：編輯、分享、刪除（順序由元件固定）
+                ActionMenuButton(
+                  key: ValueKey('marker-card-menu-${marker.id}'),
+                  dense: true,
+                  onEdit: onEdit,
+                  onShare: onShare,
+                  onDelete: onDelete,
                 ),
               ],
             ),

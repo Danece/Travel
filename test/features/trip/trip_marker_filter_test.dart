@@ -59,7 +59,9 @@ void main() {
       child: MaterialApp.router(routerConfig: router),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('選已有標記'));
+    await tester.tap(find.byKey(const ValueKey('fab-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('add-menu-stopFromMarkers')));
     await tester.pumpAndSettle();
   }
 

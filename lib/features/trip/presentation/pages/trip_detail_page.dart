@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/presentation/models/map_picker_result.dart';
 import '../../domain/entities/trip_entity.dart';
@@ -28,18 +30,16 @@ import 'stop_edit_page.dart';
 // TripDetailPage：旅程詳情（/trips/:id）
 // ══════════════════════════════════════════════════════════════════════════════
 //
-// - 頂部：名稱、日期區間、國家、預算、狀態；右上角編輯
+// - 頂部：名稱、日期區間、國家、預算、狀態
+// - AppBar 只有一個共用「⋮」：編輯、分享、旅後總結、重新比對標記、（分隔線）刪除
 // - Day 1 … Day N 分頁（N 由起訖日期計算；若有地點超出也會顯示到該天）
-// - 分頁內列出該天地點：長按拖曳排序（放開後呼叫 reorderStops），點擊進入編輯
-// - 底部：「從地圖新增」「選已有標記」，都加入「目前選中的 Day」
-// - 地點列顯示狀態標籤；點標籤開啟底部選單手動切換（已到達 / 略過 / 待前往）
-// - 右上角選單「重新比對標記」：預覽配對結果，勾選確認後才寫入
-// - 右上角選單「分享」：開啟旅程分享預覽頁
-// - 常駐浮動按鈕「記一筆」；Day 分頁之後的「花費」分頁列出花費與預算進度；
+// - 分頁內列出該天地點：點擊進入編輯；長按列的主體拖曳排序（放開後呼叫 reorderStops）；
+//   尾端共用「⋮」：編輯、變更狀態、刪除（與拖曳區域分開，互不觸發）
+// - 狀態標籤只顯示；變更狀態只放在地點的「⋮」
+// - 每頁唯一的新增入口：浮動按鈕「新增」→ 選單：記一筆、從地圖新增地點、從標記挑選
+//   （新增地點加入「目前選中的 Day」）
+// - Day 分頁之後的「花費」分頁列出花費與預算進度；花費列尾端「⋮」：編輯、刪除；
 //   地點列顯示該地點的花費小計
-
-/// 右上角「更多」選單的項目
-enum _TripMenuAction { edit, summary, share, rematch, delete }
 
 class TripDetailPage extends ConsumerStatefulWidget {
   const TripDetailPage({
@@ -124,77 +124,34 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(trip?.name ?? l10n.tripPlanning),
+        // AppBar 只放一個共用「⋮」：編輯、分享、旅後總結、重新比對標記、（分隔線）刪除
+        // （順序由 ActionMenuButton 固定；刪除進行中顯示轉圈並停用）
         actions: [
-          if (trip != null) ...[
-            IconButton(
-              tooltip: l10n.tripEdit,
-              icon: const Icon(Icons.edit_outlined),
-              onPressed:
-                  _deleting ? null : () => context.push('/trips/$tripId/edit'),
-            ),
-            // 更多選單：編輯旅程、刪除旅程（刪除進行中停用）
-            PopupMenuButton<_TripMenuAction>(
-              tooltip: l10n.tripMoreActions,
-              enabled: !_deleting,
-              icon: _deleting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.more_vert),
-              onSelected: (action) => switch (action) {
-                _TripMenuAction.edit => context.push('/trips/$tripId/edit'),
-                _TripMenuAction.summary =>
-                  context.push('/trips/$tripId/summary'),
-                _TripMenuAction.share => context.push('/trips/$tripId/share'),
-                _TripMenuAction.rematch => _rematch(),
-                _TripMenuAction.delete => _delete(trip),
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: _TripMenuAction.edit,
-                  child: ListTile(
-                    leading: const Icon(Icons.edit_outlined),
-                    title: Text(l10n.tripEdit),
-                    contentPadding: EdgeInsets.zero,
-                  ),
+          if (trip != null)
+            ActionMenuButton(
+              key: const ValueKey('trip-detail-menu'),
+              busy: _deleting,
+              onEdit: () => context.push('/trips/$tripId/edit'),
+              editLabel: l10n.tripEdit,
+              onShare: () => context.push('/trips/$tripId/share'),
+              shareLabel: l10n.shareMenu,
+              extras: [
+                ActionMenuExtra(
+                  id: 'summary',
+                  label: l10n.summaryMenu,
+                  icon: Icons.insights_outlined,
+                  onSelected: () => context.push('/trips/$tripId/summary'),
                 ),
-                PopupMenuItem(
-                  value: _TripMenuAction.summary,
-                  child: ListTile(
-                    leading: const Icon(Icons.insights_outlined),
-                    title: Text(l10n.summaryMenu),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _TripMenuAction.share,
-                  child: ListTile(
-                    leading: const Icon(Icons.ios_share),
-                    title: Text(l10n.shareMenu),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _TripMenuAction.rematch,
-                  child: ListTile(
-                    leading: const Icon(Icons.where_to_vote_outlined),
-                    title: Text(l10n.rematchMenu),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _TripMenuAction.delete,
-                  child: ListTile(
-                    leading: const Icon(Icons.delete_outline, color: Colors.red),
-                    title: Text(l10n.tripDelete,
-                        style: const TextStyle(color: Colors.red)),
-                    contentPadding: EdgeInsets.zero,
-                  ),
+                ActionMenuExtra(
+                  id: 'rematch',
+                  label: l10n.rematchMenu,
+                  icon: Icons.where_to_vote_outlined,
+                  onSelected: _rematch,
                 ),
               ],
+              onDelete: () => _delete(trip),
+              deleteLabel: l10n.tripDelete,
             ),
-          ],
         ],
       ),
       body: error != null
@@ -244,9 +201,8 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
   /// 全部分頁數：Day 1 … Day N，最後一個是「花費」
   int get _tabCount => _dayCount + 1;
 
-  bool get _onExpenseTab => _tabs.index == _dayCount;
-
-  void _onTabChanged() => setState(() {}); // 切到 / 離開花費分頁時更新底部按鈕
+  // 切換分頁時重建（「新增」的地點會加入目前選中的 Day）
+  void _onTabChanged() => setState(() {});
 
   @override
   void initState() {
@@ -426,36 +382,103 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
                       expenses: list,
                       l10n: l10n,
                       onTapExpense: _openExpense,
+                      onDeleteExpense: _deleteExpense,
                     ),
                   ),
                 ],
               ),
-              // 常駐浮動按鈕「記一筆」（每個分頁都可用）
+              // 本頁唯一的新增入口：浮動按鈕「新增」（每個分頁都可用）
               Positioned(
                 right: 16,
                 bottom: 16,
                 child: FloatingActionButton.extended(
-                  key: const ValueKey('fab-add-expense'),
-                  heroTag: 'trip-add-expense',
-                  onPressed: () => _openExpense(),
-                  icon: const Icon(Icons.add_card),
-                  label: Text(l10n.expenseAdd),
+                  key: const ValueKey('fab-add'),
+                  heroTag: 'trip-add',
+                  onPressed: _showAddMenu,
+                  icon: const Icon(Icons.add),
+                  label: Text(l10n.tripAddMenu),
                 ),
               ),
             ],
           ),
         ),
-        // 新增地點的按鈕只在 Day 分頁顯示
-        if (!_onExpenseTab)
-          _BottomActions(
-            l10n: l10n,
-            onAddFromMap: _addFromMap,
-            onPickMarkers: _pickMarkers,
-          ),
       ],
     );
   }
+
+  /// 「新增」選單，順序固定：記一筆、從地圖新增地點、從標記挑選
+  Future<void> _showAddMenu() async {
+    final l10n = widget.l10n;
+    final choice = await showModalBottomSheet<_AddChoice>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (c, icon, label) in [
+              (_AddChoice.expense, Icons.add_card, l10n.expenseAdd),
+              (
+                _AddChoice.stopFromMap,
+                Icons.add_location_alt_outlined,
+                l10n.tripAddStopFromMap
+              ),
+              (
+                _AddChoice.stopFromMarkers,
+                Icons.bookmarks_outlined,
+                l10n.tripAddStopFromMarkers
+              ),
+            ])
+              ListTile(
+                key: ValueKey('add-menu-${c.name}'),
+                leading: Icon(icon),
+                title: Text(label),
+                onTap: () => Navigator.pop(ctx, c),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case _AddChoice.expense:
+        await _openExpense();
+      case _AddChoice.stopFromMap:
+        await _addFromMap();
+      case _AddChoice.stopFromMarkers:
+        await _pickMarkers();
+      case null:
+        break;
+    }
+  }
+
+  /// 花費列「⋮」→ 刪除：共用對話框確認後，呼叫與記帳表單相同的刪除
+  Future<void> _deleteExpense(TripExpenseEntity expense) async {
+    final l10n = widget.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await confirmDelete(context, target: DeleteTarget.expense)) return;
+    if (!mounted) return;
+    ExpenseSheetOutcome outcome;
+    try {
+      await ref.read(tripNotifierProvider.notifier).deleteExpense(
+          tripId: widget.trip.id, expenseId: expense.id);
+      outcome = ExpenseSheetOutcome.deleted;
+    } on StateError {
+      outcome = ExpenseSheetOutcome.missing; // 已在別處被刪除
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('${l10n.expenseSaveFailed}：$e')));
+      return;
+    }
+    showExpenseResultSnackBar(messenger, l10n, ExpenseSheetResult(outcome),
+        widget.trip.currency);
+  }
 }
+
+/// 「新增」選單的項目
+enum _AddChoice { expense, stopFromMap, stopFromMarkers }
 
 // ── 頂部旅程資訊 ──────────────────────────────────────────────────────────────
 
@@ -618,7 +641,25 @@ class _DayStopListState extends ConsumerState<_DayStopList> {
     }
   }
 
-  /// 點狀態標籤：開啟底部選單手動切換狀態
+  /// 地點「⋮」→ 刪除：共用對話框確認後，呼叫與編輯頁相同的刪除
+  /// （關聯花費的 stop_id 由資料庫設為 NULL、設定備份旗標等行為不變）
+  Future<void> _deleteStop(TripStopEntity stop) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await confirmDelete(context,
+        target: DeleteTarget.stop, name: stop.name)) {
+      return;
+    }
+    if (!mounted) return;
+    try {
+      await ref
+          .read(tripNotifierProvider.notifier)
+          .deleteStop(tripId: widget.tripId, stopId: stop.id);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  /// 地點「⋮」→ 變更狀態：開啟底部選單手動切換狀態（唯一的狀態切換入口）
   Future<void> _changeStatus(TripStopEntity stop) async {
     final l10n = widget.l10n;
     final messenger = ScaffoldMessenger.of(context);
@@ -657,20 +698,24 @@ class _DayStopListState extends ConsumerState<_DayStopList> {
       );
     }
 
-    // 預設行為：行動裝置長按拖曳、桌面顯示拖曳把手
+    // 拖曳排序：只有列的主體（不含尾端「⋮」）長按可拖曳，
+    // 由 _StopTile 內的 ReorderableDelayedDragStartListener 控制，兩者互不觸發
     return ReorderableListView.builder(
-      // 底部留空間給浮動按鈕「記一筆」
+      // 底部留空間給浮動按鈕「新增」
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
       itemCount: _items.length,
       onReorder: _onReorder,
+      buildDefaultDragHandles: false,
       itemBuilder: (context, i) => _StopTile(
         key: ValueKey(_items[i].id),
+        index: i,
         stop: _items[i],
         currency: widget.currency,
         expenseSubtotal: widget.expenseSubtotals[_items[i].id],
         l10n: l10n,
         onTap: () => widget.onTapStop(_items[i]),
-        onTapStatus: () => _changeStatus(_items[i]),
+        onChangeStatus: () => _changeStatus(_items[i]),
+        onDelete: () => _deleteStop(_items[i]),
       ),
     );
   }
@@ -678,21 +723,27 @@ class _DayStopListState extends ConsumerState<_DayStopList> {
 
 // ── 地點列 ────────────────────────────────────────────────────────────────────
 //
-// 顯示：時間（若有）、狀態標籤（可點擊切換）、名稱、種類圖示、預算；
+// 顯示：時間（若有）、狀態標籤（只顯示）、名稱、種類圖示、預算；
 // 來自標記時加註「來自標記」；略過加刪除線。
 // 已到達者另顯示到達時間與「自動 / 手動」；綁定標記已被刪除時維持已到達並加註「標記已刪除」。
+// 版面：[可拖曳的主體（長按拖曳、點擊進編輯）][尾端「⋮」：編輯、變更狀態、刪除]
+// 「⋮」放在拖曳監聽範圍之外，點或長按「⋮」都不會開始拖曳，也不會觸發點擊整列。
 
 class _StopTile extends StatelessWidget {
   const _StopTile({
     super.key,
+    required this.index,
     required this.stop,
     required this.currency,
     required this.expenseSubtotal,
     required this.l10n,
     required this.onTap,
-    required this.onTapStatus,
+    required this.onChangeStatus,
+    required this.onDelete,
   });
 
+  /// 在清單中的位置（拖曳排序用）
+  final int index;
   final TripStopEntity stop;
   final String currency;
 
@@ -700,7 +751,8 @@ class _StopTile extends StatelessWidget {
   final double? expenseSubtotal;
   final AppLocalizations l10n;
   final VoidCallback onTap;
-  final VoidCallback onTapStatus;
+  final VoidCallback onChangeStatus;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -712,7 +764,36 @@ class _StopTile extends StatelessWidget {
 
     return Material(
       type: MaterialType.transparency,
-      child: ListTile(
+      child: Row(
+        children: [
+          Expanded(
+            child: ReorderableDelayedDragStartListener(
+              key: ValueKey('stop-drag-${stop.id}'),
+              index: index,
+              child: _body(theme, emoji, skipped),
+            ),
+          ),
+          // 拖曳範圍之外的共用「⋮」
+          ActionMenuButton(
+            key: ValueKey('stop-menu-${stop.id}'),
+            dense: true,
+            onEdit: onTap,
+            extras: [
+              ActionMenuExtra(
+                id: 'status',
+                label: l10n.stopChangeStatus,
+                icon: Icons.published_with_changes,
+                onSelected: onChangeStatus,
+              ),
+            ],
+            onDelete: onDelete,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(ThemeData theme, String emoji, bool skipped) => ListTile(
         onTap: onTap,
         leading: CircleAvatar(
           backgroundColor: theme.colorScheme.surfaceContainerHighest,
@@ -730,7 +811,8 @@ class _StopTile extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (stop.plannedTime != null) Text(stop.plannedTime!),
-            StopStatusChip(stop: stop, l10n: l10n, onTap: onTapStatus),
+            // 狀態標籤只顯示；變更狀態在尾端「⋮」
+            StopStatusChip(stop: stop, l10n: l10n),
             if (stop.status == StopStatus.arrived)
               StopArrivalInfo(stop: stop, l10n: l10n),
             if (stop.sourceMarkerId != null)
@@ -769,50 +851,5 @@ class _StopTile extends StatelessWidget {
             ? null
             : Text(formatTripMoney(stop.budget!, currency),
                 style: theme.textTheme.bodySmall),
-      ),
-    );
-  }
-}
-
-// ── 底部操作 ──────────────────────────────────────────────────────────────────
-
-class _BottomActions extends StatelessWidget {
-  const _BottomActions({
-    required this.l10n,
-    required this.onAddFromMap,
-    required this.onPickMarkers,
-  });
-
-  final AppLocalizations l10n;
-  final VoidCallback onAddFromMap;
-  final VoidCallback onPickMarkers;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: onAddFromMap,
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: Text(l10n.tripAddFromMap),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: onPickMarkers,
-                icon: const Icon(Icons.bookmarks_outlined),
-                label: Text(l10n.tripPickMarkers),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+      );
 }

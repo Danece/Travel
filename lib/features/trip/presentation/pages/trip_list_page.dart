@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/action_menu.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
@@ -27,13 +28,13 @@ class TripListPage extends ConsumerStatefulWidget {
 }
 
 class _TripListPageState extends ConsumerState<TripListPage> {
-  /// 已左滑確認刪除、但 provider 尚未重新載入完成的旅程。
-  /// 先從畫面移除，避免「已 dismiss 的 Dismissible 仍在樹上」的錯誤。
+  /// 已確認刪除、但 provider 尚未重新載入完成的旅程。
+  /// 先從畫面移除，刪除期間不會再被點到。
   final _removing = <String>{};
 
   void _openNew() => context.push('/trips/new');
 
-  /// 已確認刪除後執行（左滑與 ⋮ 選單共用）。
+  /// 已確認刪除後執行（⋮ 選單）。
   /// 卡片先從畫面移除，刪除期間不會再被點到，也就不會重複刪除。
   Future<void> _delete(TripEntity trip) async {
     if (_removing.contains(trip.id)) return;
@@ -63,7 +64,7 @@ class _TripListPageState extends ConsumerState<TripListPage> {
     }
   }
 
-  /// ⋮ 選單的「刪除」：先確認，再刪除
+  /// ⋮ 選單的「刪除」：先以共用對話框確認，再刪除（刪除行為與原本相同）
   Future<void> _confirmAndDelete(TripEntity trip) async {
     final l10n = AppLocalizations.of(context);
     if (await confirmTripDelete(context, trip, l10n) && mounted) {
@@ -109,7 +110,7 @@ class _TripListPageState extends ConsumerState<TripListPage> {
                 l10n: l10n,
                 onTap: () => context.push('/trips/${trips[i].id}'),
                 onEdit: () => context.push('/trips/${trips[i].id}/edit'),
-                onDismissedDelete: () => _delete(trips[i]),
+                onShare: () => context.push('/trips/${trips[i].id}/share'),
                 onMenuDelete: () => _confirmAndDelete(trips[i]),
               ),
             ),
@@ -122,8 +123,7 @@ class _TripListPageState extends ConsumerState<TripListPage> {
 
 // ── 旅程卡片 ──────────────────────────────────────────────────────────────────
 
-/// 卡片 ⋮ 選單的項目
-enum _CardAction { edit, delete }
+// 點卡片進詳情；其他操作只放尾端共用「⋮」選單（編輯、分享、刪除），不提供左滑刪除。
 
 class _TripCard extends ConsumerWidget {
   const _TripCard({
@@ -131,7 +131,7 @@ class _TripCard extends ConsumerWidget {
     required this.l10n,
     required this.onTap,
     required this.onEdit,
-    required this.onDismissedDelete,
+    required this.onShare,
     required this.onMenuDelete,
   });
 
@@ -139,11 +139,9 @@ class _TripCard extends ConsumerWidget {
   final AppLocalizations l10n;
   final VoidCallback onTap;
   final VoidCallback onEdit;
+  final VoidCallback onShare;
 
-  /// 左滑並確認後呼叫（確認 Dialog 已在 confirmDismiss 中顯示過）
-  final VoidCallback onDismissedDelete;
-
-  /// ⋮ 選單「刪除」：會自行顯示確認 Dialog
+  /// ⋮ 選單「刪除」：會自行顯示共用的確認對話框
   final VoidCallback onMenuDelete;
 
   @override
@@ -153,29 +151,8 @@ class _TripCard extends ConsumerWidget {
           data: (stops) => stops.length,
         );
 
-    return Dismissible(
+    return KeyedSubtree(
       key: ValueKey(trip.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.red[400],
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.delete_outline, color: Colors.white, size: 26),
-            const SizedBox(height: 2),
-            Text(l10n.swipeToDelete,
-                style: const TextStyle(color: Colors.white, fontSize: 11)),
-          ],
-        ),
-      ),
-      confirmDismiss: (_) => confirmTripDelete(context, trip, l10n),
-      onDismissed: (_) => onDismissedDelete(),
       child: Card(
         margin: const EdgeInsets.symmetric(vertical: 4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -207,32 +184,16 @@ class _TripCard extends ConsumerWidget {
                             ),
                             const SizedBox(width: 8),
                             TripStatusChip(status: trip.status, l10n: l10n),
-                            // ⋮ 選單：編輯、刪除（保留左滑刪除）
+                            // 共用 ⋮ 選單：編輯、分享、刪除（順序由元件固定）
                             SizedBox(
                               width: 32,
                               height: 32,
-                              child: PopupMenuButton<_CardAction>(
+                              child: ActionMenuButton(
                                 key: ValueKey('trip-card-menu-${trip.id}'),
-                                tooltip: l10n.tripMoreActions,
-                                padding: EdgeInsets.zero,
-                                iconSize: 20,
-                                icon: const Icon(Icons.more_vert),
-                                onSelected: (action) => switch (action) {
-                                  _CardAction.edit => onEdit(),
-                                  _CardAction.delete => onMenuDelete(),
-                                },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: _CardAction.edit,
-                                    child: Text(l10n.tripMenuEdit),
-                                  ),
-                                  PopupMenuItem(
-                                    value: _CardAction.delete,
-                                    child: Text(l10n.delete,
-                                        style:
-                                            const TextStyle(color: Colors.red)),
-                                  ),
-                                ],
+                                dense: true,
+                                onEdit: onEdit,
+                                onShare: onShare,
+                                onDelete: onMenuDelete,
                               ),
                             ),
                           ],
