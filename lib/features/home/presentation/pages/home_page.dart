@@ -243,10 +243,9 @@ class _HomePageState extends ConsumerState<HomePage> {
             leading:
                 Text(countryFlag(e.key), style: const TextStyle(fontSize: 24)),
             title: Text(CountryNormalizer.displayName(e.key, isEn: l10n.isEn)),
-            subtitle: LinearProgressIndicator(
-              value: pct,
-              minHeight: 4,
-              borderRadius: BorderRadius.circular(2),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: ThickProgressBar(value: pct, height: 9),
             ),
             trailing: Text(l10n.recordCount(e.value),
                 style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -302,12 +301,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                 RatingStamps(rating: star, size: 13),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: LinearProgressIndicator(
+                  // 評分分布：印章紅填色的厚度長條
+                  child: ThickProgressBar(
                     value: pct,
-                    minHeight: 14,
-                    borderRadius: BorderRadius.circular(4),
-                    color: TmColors.seal,
-                    backgroundColor: TmColors.seal.withValues(alpha: 0.12),
+                    height: 14,
+                    gradient: const LinearGradient(
+                        colors: [Color(0xFFE0654D), TmColors.seal]),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -350,10 +349,9 @@ class _HomePageState extends ConsumerState<HomePage> {
             dense: true,
             leading: CategoryTile(e.key, size: 36),
             title: Text(e.key.localizedLabel(l10n.isEn)),
-            subtitle: LinearProgressIndicator(
-              value: pct,
-              minHeight: 4,
-              borderRadius: BorderRadius.circular(2),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: ThickProgressBar(value: pct, height: 9),
             ),
             trailing: Text(l10n.recordCount(e.value),
                 style: const TextStyle(fontWeight: FontWeight.w600)),

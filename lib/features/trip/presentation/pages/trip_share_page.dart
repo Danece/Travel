@@ -6,6 +6,7 @@ import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../../../core/services/share_service.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/services/trip_share_data.dart';
@@ -281,20 +282,16 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
               // ── 模式 ──────────────────────────────────────────────────
-              SegmentedButton<TripShareMode>(
+              ThickSegmented<TripShareMode>(
                 key: const ValueKey('share-mode'),
                 segments: [
-                  ButtonSegment(
-                      value: TripShareMode.plan,
-                      icon: const Icon(Icons.map_outlined),
-                      label: Text(l10n.shareModePlan)),
-                  ButtonSegment(
-                      value: TripShareMode.recap,
-                      icon: const Icon(Icons.auto_stories_outlined),
-                      label: Text(l10n.shareModeRecap)),
+                  ThickSegment(
+                      value: TripShareMode.plan, label: l10n.shareModePlan),
+                  ThickSegment(
+                      value: TripShareMode.recap, label: l10n.shareModeRecap),
                 ],
-                selected: {mode},
-                onSelectionChanged: (s) => setState(() => _mode = s.first),
+                selected: mode,
+                onChanged: (m) => setState(() => _mode = m),
               ),
               // 回顧版但旅程尚未完成：仍可選，提示內容可能不完整
               if (mode == TripShareMode.recap &&
@@ -331,7 +328,10 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
 
               // ── 預覽 ──────────────────────────────────────────────────
               Text(l10n.sharePreview,
-                  style: Theme.of(context).textTheme.titleSmall),
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)),
               if (cards.length > kTripShareLongTripCards)
                 _Hint(
                   key: const ValueKey('share-long-trip'),
@@ -390,31 +390,30 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                       ],
                     ),
                   ),
-                // 2 × 2 排列：上排兩個主要分享（圖片 / PDF），下排儲存與純文字
+                // 2 × 2 排列，四顆按鈕同一種樣式（次要厚度按鈕、同高）：上排圖片 / PDF，下排儲存與純文字
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.icon(
+                      child: ThickButton(
                         key: const ValueKey('share-button'),
+                        variant: ThickButtonVariant.secondary,
+                        minHeight: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         onPressed: canShare
                             ? () => _shareImages(cards, data.tripName)
                             : null,
-                        icon: const Icon(Icons.image_outlined),
-                        label: Text(l10n.shareImages),
-                        style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(46)),
+                        child: _ButtonLabel(icon: Icons.image_outlined, label: l10n.shareImages),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: FilledButton.tonalIcon(
+                      child: ThickButton(
                         key: const ValueKey('share-pdf-button'),
-                        onPressed:
-                            canShare ? () => _sharePdf(data, l10n) : null,
-                        icon: const Icon(Icons.picture_as_pdf_outlined),
-                        label: Text(l10n.sharePdf),
-                        style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(46)),
+                        variant: ThickButtonVariant.secondary,
+                        minHeight: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        onPressed: canShare ? () => _sharePdf(data, l10n) : null,
+                        child: _ButtonLabel(icon: Icons.picture_as_pdf_outlined, label: l10n.sharePdf),
                       ),
                     ),
                   ],
@@ -423,20 +422,22 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: ThickButton(
                         key: const ValueKey('share-save-button'),
+                        variant: ThickButtonVariant.secondary,
+                        minHeight: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         onPressed: canShare ? () => _saveImages(cards) : null,
-                        icon: const Icon(Icons.download_outlined),
-                        label: Text(l10n.shareSaveImages),
-                        style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(42)),
+                        child: _ButtonLabel(icon: Icons.download_outlined, label: l10n.shareSaveImages),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    // 次要選項：純文字（批次 1 的文字版面）
                     Expanded(
-                      child: TextButton.icon(
+                      child: ThickButton(
                         key: const ValueKey('share-text-button'),
+                        variant: ThickButtonVariant.secondary,
+                        minHeight: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         onPressed: canShare
                             ? () => _shareText(
                                 buildTripShareLines(data, l10n,
@@ -445,10 +446,9 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                                     showExpenses: _showExpenses),
                                 data.tripName)
                             : null,
-                        icon: const Icon(Icons.notes_outlined, size: 18),
-                        label: Text(l10n.shareAsText),
-                        style: TextButton.styleFrom(
-                            minimumSize: const Size.fromHeight(42)),
+                        child: _ButtonLabel(
+                            icon: Icons.notes_outlined,
+                            label: l10n.shareAsText),
                       ),
                     ),
                   ],
@@ -460,6 +460,27 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
       ],
     );
   }
+}
+
+/// 按鈕內容：圖示＋文字（文字過長時縮小，不換行）
+class _ButtonLabel extends StatelessWidget {
+  const _ButtonLabel({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19),
+            const SizedBox(width: 6),
+            Text(label),
+          ],
+        ),
+      );
 }
 
 /// 一行小提示（圖示 + 文字）

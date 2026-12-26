@@ -39,7 +39,7 @@ class ShareService {
   /// [title]：分享時附帶的文字標題，預設為標記標題。
   static Future<void> shareImage(
     Uint8List bytes, {
-    String title = 'Travel Mark',
+    String title = '旅途',
   }) async {
     final file = XFile.fromData(
       bytes,
@@ -59,7 +59,7 @@ class ShareService {
   /// 檔名依序為 `{prefix}_1.png`、`{prefix}_2.png`…（1 起算）。
   static Future<void> shareImages(
     List<Uint8List> images, {
-    String title = 'Travel Mark',
+    String title = '旅途',
     String prefix = 'travel_trip',
   }) async {
     final files = [

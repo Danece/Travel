@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
@@ -42,8 +43,8 @@ class SettingsPage extends ConsumerWidget {
             children: [
               // ── 1. 外觀 ────────────────────────────────────────────────
               _SectionHeader(l10n.appearance),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              _SettingsCard(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -57,36 +58,16 @@ class SettingsPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 10),
                     // 4-option SegmentedButton (system / light / dark / colorful)
-                    SegmentedButton<String>(
+                    ThickSegmented<String>(
                       segments: [
-                        ButtonSegment(
-                          value: 'system',
-                          label: Text(l10n.themeSystem),
-                          icon: const Icon(Icons.brightness_auto_outlined),
-                        ),
-                        ButtonSegment(
-                          value: 'light',
-                          label: Text(l10n.themeLight),
-                          icon: const Icon(Icons.light_mode_outlined),
-                        ),
-                        ButtonSegment(
-                          value: 'dark',
-                          label: Text(l10n.themeDark),
-                          icon: const Icon(Icons.dark_mode_outlined),
-                        ),
-                        ButtonSegment(
-                          value: 'colorful',
-                          label: Text(l10n.themeColorful),
-                          icon: const Icon(Icons.auto_awesome),
-                        ),
+                        ThickSegment(value: 'system', label: l10n.themeSystem),
+                        ThickSegment(value: 'light', label: l10n.themeLight),
+                        ThickSegment(value: 'dark', label: l10n.themeDark),
+                        ThickSegment(
+                            value: 'colorful', label: l10n.themeColorful),
                       ],
-                      selected: {currentThemeOption},
-                      onSelectionChanged: (s) =>
-                          _onThemeChanged(s.first, colorVariant, ref),
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
+                      selected: currentThemeOption,
+                      onChanged: (v) => _onThemeChanged(v, colorVariant, ref),
                     ),
                   ],
                 ),
@@ -95,16 +76,14 @@ class SettingsPage extends ConsumerWidget {
               // ── 1-1. 地圖標記樣式（外觀下方）──────────────────────────
               _SectionHeader(l10n.mapMarkerStyleTitle),
               const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
                 child: MapMarkerStyleSelector(),
               ),
 
-              const Divider(indent: 16, endIndent: 16, height: 24),
-
               // ── 2. 語言 ────────────────────────────────────────────────
               _SectionHeader(l10n.language),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              _SettingsCard(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -117,36 +96,25 @@ class SettingsPage extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    SegmentedButton<String>(
+                    ThickSegmented<String>(
                       segments: const [
-                        ButtonSegment(
-                          value: 'zh-TW',
-                          label: Text('繁體中文'),
-                          icon: Icon(Icons.translate),
-                        ),
-                        ButtonSegment(
-                          value: 'en',
-                          label: Text('English'),
-                          icon: Icon(Icons.language),
-                        ),
+                        ThickSegment(value: 'zh-TW', label: '繁體中文'),
+                        ThickSegment(value: 'en', label: 'English'),
                       ],
-                      selected: {settings.locale},
-                      onSelectionChanged: (s) => ref
+                      selected: settings.locale,
+                      onChanged: (v) => ref
                           .read(settingsNotifierProvider.notifier)
-                          .setLocale(s.first),
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
+                          .setLocale(v),
                     ),
                   ],
                 ),
               ),
 
-              const Divider(indent: 16, endIndent: 16, height: 24),
 
               // ── 3. 資料工具 ──────────────────────────────────────────────
               _SectionHeader(l10n.dataTools),
+              _SettingsCard(
+                child: Column(children: [
               ListTile(
                 leading: const Icon(Icons.table_chart_outlined),
                 title: Text(l10n.excelExportImport),
@@ -161,12 +129,14 @@ class SettingsPage extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/backup'),
               ),
+                ]),
+              ),
 
-              const Divider(indent: 16, endIndent: 16, height: 24),
 
               // ── 4. 預設值 ──────────────────────────────────────────────
               _SectionHeader(l10n.defaults),
-              ListTile(
+              _SettingsCard(
+                child: ListTile(
                 leading: const Icon(Icons.flag_outlined),
                 title: Text(l10n.defaultCountryLabel),
                 subtitle: Text(l10n.defaultCountrySubtitle),
@@ -178,18 +148,18 @@ class SettingsPage extends ConsumerWidget {
                       .setDefaultCountry(v),
                 ),
               ),
+              ),
 
-              const Divider(indent: 16, endIndent: 16, height: 24),
 
               // ── 旅程：自動判定到達 ─────────────────────────────────────
               _SectionHeader(l10n.settingsTripSection),
-              const _TripArrivalSection(),
+              const _SettingsCard(child: _TripArrivalSection()),
 
-              const Divider(indent: 16, endIndent: 16, height: 24),
 
               // ── 5. 關於 ────────────────────────────────────────────────
               _SectionHeader(l10n.about),
-              _AboutSection(l10n: l10n),
+              _SettingsCard(child: _AboutSection(l10n: l10n)),
+              const SizedBox(height: 24),
             ],
           );
         },
@@ -356,7 +326,7 @@ class _AboutSection extends ConsumerWidget {
             final version = infoAsync.valueOrNull?.version ?? '';
             showLicensePage(
               context: context,
-              applicationName: 'Travel Mark',
+              applicationName: '旅途',
               applicationVersion: version,
               applicationLegalese: copyright,
             );
@@ -365,6 +335,21 @@ class _AboutSection extends ConsumerWidget {
       ],
     );
   }
+}
+
+// ── 設定卡片：厚度卡片外框（外型由主題 CardTheme 提供）──────────────────────
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.child, this.padding});
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        clipBehavior: Clip.antiAlias,
+        child: padding == null ? child : Padding(padding: padding!, child: child),
+      );
 }
 
 // ── 區塊標題 ──────────────────────────────────────────────────────────────────

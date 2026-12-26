@@ -28,7 +28,7 @@ import 'trip_pdf_fonts.dart';
 //   標題與第一個停靠點（或「（未安排）」）綁在同一塊（Inseparable），不會孤立在頁尾
 // - 花費（只有 showExpenses 為 true 且資料含花費時）：總額與分類；
 //   關閉時整區不存在，PDF 內不含任何金額（旅程預算、地點預算本來就不在分享資料中）
-// - 頁尾：Travel Mark 與頁碼
+// - 頁尾：「旅途」與頁碼
 
 /// 單一停靠點列
 class TripPdfStopRow {
@@ -227,7 +227,7 @@ TripPdfContent buildTripPdfContent(
             : l10n.shareCardCompletion(c.arrived, c.denominator, c.percent!),
     days: days,
     expenses: expenses,
-    brand: 'Travel Mark',
+    brand: '旅途',
     missingChars: missing.toString(),
   );
 
@@ -252,16 +252,46 @@ class TripPdfBuilder {
 
   final TripPdfFonts fonts;
 
-  // ── 寫死的配色（與分享卡同為 Teal 品牌色）────────────────────────────────
-  static const _brand = PdfColor.fromInt(0xFF00796B);
-  static const _brandDark = PdfColor.fromInt(0xFF004D40);
-  static const _ink = PdfColor.fromInt(0xFF1F2937);
-  static const _muted = PdfColor.fromInt(0xFF6B7280);
-  static const _line = PdfColor.fromInt(0xFFE5E7EB);
-  static const _expenseBg = PdfColor.fromInt(0xFFF1F8F7);
+  // ── 寫死的配色（1.9.0 設計 token，與分享圖片一致）──────────────────────
+  static const _brand = PdfColor.fromInt(0xFF006B5E);
+  static const _headerLight = PdfColor.fromInt(0xFF0B8A7A);
+  static const _brandDark = PdfColor.fromInt(0xFF00473F);
+  static const _ink = PdfColor.fromInt(0xFF1C2B27);
+  static const _muted = PdfColor.fromInt(0xFF5A6A65);
+  static const _line = PdfColor.fromInt(0xFFD5E3DE);
+  static const _expenseBg = PdfColor.fromInt(0xFFE3F1ED);
+  static const _chart = PdfColor.fromInt(0xFF3D6F8F);
   static const _arrived = PdfColor.fromInt(0xFF2E7D32);
-  static const _skipped = PdfColor.fromInt(0xFF9E9E9E);
+  static const _skipped = PdfColor.fromInt(0xFFC62828);
   static const _pending = PdfColor.fromInt(0xFFEF6C00);
+
+  /// 「旅途」印章標誌：底色方塊＋內側框線＋直排「旅」「途」
+  pw.Widget _logo(double size, {required PdfColor bg, required PdfColor ink}) {
+    final glyph = pw.TextStyle(
+        color: ink,
+        fontSize: size * 0.30,
+        lineSpacing: 0,
+        fontWeight: pw.FontWeight.bold);
+    return pw.Container(
+      width: size,
+      height: size,
+      padding: pw.EdgeInsets.all(size * 0.09),
+      decoration: pw.BoxDecoration(
+        color: bg,
+        borderRadius: pw.BorderRadius.all(pw.Radius.circular(size * 0.08)),
+      ),
+      child: pw.Container(
+        decoration: pw.BoxDecoration(
+          border: pw.Border.all(color: ink, width: size * 0.035),
+        ),
+        alignment: pw.Alignment.center,
+        child: pw.Column(
+          mainAxisSize: pw.MainAxisSize.min,
+          children: [pw.Text('旅', style: glyph), pw.Text('途', style: glyph)],
+        ),
+      ),
+    );
+  }
 
   /// A4 直式；邊界 36pt（約 1.27 cm）
   static final pageFormat = PdfPageFormat.a4.copyWith(
@@ -335,18 +365,27 @@ class TripPdfBuilder {
           gradient: pw.LinearGradient(
             begin: pw.Alignment.topLeft,
             end: pw.Alignment.bottomRight,
-            colors: [_brand, _brandDark],
+            colors: [_headerLight, _brandDark],
           ),
           borderRadius: pw.BorderRadius.all(pw.Radius.circular(12)),
         ),
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text(c.title,
-                style: pw.TextStyle(
-                    color: PdfColors.white,
-                    fontSize: 22,
-                    fontWeight: pw.FontWeight.bold)),
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  child: pw.Text(c.title,
+                      style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 22,
+                          fontWeight: pw.FontWeight.bold)),
+                ),
+                pw.SizedBox(width: 10),
+                _logo(40, bg: PdfColors.white, ink: _brand),
+              ],
+            ),
             pw.SizedBox(height: 6),
             pw.Text(c.subtitle,
                 style: const pw.TextStyle(
@@ -520,7 +559,7 @@ class TripPdfBuilder {
       horizontalRadius: 2,
       verticalRadius: 2,
       child: pw.Row(children: [
-        if (filled > 0) seg(filled, _brand),
+        if (filled > 0) seg(filled, _chart),
         if (filled < 1000) seg(1000 - filled, _line),
       ]),
     );
@@ -531,7 +570,8 @@ class TripPdfBuilder {
         child: pw.Row(
           children: [
             pw.Text(c.brand,
-                style: const pw.TextStyle(color: _muted, fontSize: 8)),
+                style: pw.TextStyle(
+                    color: _brand, fontSize: 8, fontWeight: pw.FontWeight.bold)),
             pw.Spacer(),
             pw.Text('${ctx.pageNumber} / ${ctx.pagesCount}',
                 style: const pw.TextStyle(color: _muted, fontSize: 8)),

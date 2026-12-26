@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_expense_entity.dart';
@@ -61,6 +62,17 @@ class _TripSummaryPageState extends ConsumerState<TripSummaryPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.summaryTitle)),
+      // 右下「分享」：開啟分享旅程頁（旅後回顧版）
+      floatingActionButton: trip == null || !loaded
+          ? null
+          // 與其他頁的「新增」相同，用主題的厚度浮動按鈕
+          : FloatingActionButton.extended(
+              key: const ValueKey('summary-share'),
+              tooltip: l10n.shareTitle,
+              onPressed: () => context.push('/trips/$tripId/share'),
+              icon: const Icon(Icons.ios_share_rounded),
+              label: Text(l10n.shareMenu),
+            ),
       body: error != null
           ? TripErrorView(
               error: error,
@@ -87,7 +99,7 @@ class _TripSummaryPageState extends ConsumerState<TripSummaryPage> {
     final expenseStats = computeExpenseStats(expenses, trip);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
       children: [
         _Header(trip: trip, l10n: l10n),
         _CompletionCard(
@@ -124,25 +136,36 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final p = TmPalette.of(context);
     return Card(
-      margin: const EdgeInsets.only(top: 12),
+      margin: const EdgeInsets.only(top: 14),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 20, color: theme.colorScheme.primary),
-                  const SizedBox(width: 6),
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: p.chipSelected,
+                      borderRadius: BorderRadius.circular(10),
+                      border:
+                          Border.all(color: p.border, width: TmThickness.side),
+                    ),
+                    child: Icon(icon, size: 18, color: p.primary),
+                  ),
+                  const SizedBox(width: 10),
                 ],
                 Text(title,
                     style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600)),
+                        ?.copyWith(fontWeight: FontWeight.w700)),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             child,
           ],
         ),
@@ -227,16 +250,13 @@ class _CompletionCard extends StatelessWidget {
                 else ...[
                   Text('$percent%',
                       key: const ValueKey('summary-completion-percent'),
-                      style: theme.textTheme.displaySmall
-                          ?.copyWith(fontWeight: FontWeight.w700)),
+                      style: theme.textTheme.displaySmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: TmPalette.of(context).primaryDark)),
                   Text(l10n.summaryCompletionDetail(
                       stats.arrived, stats.denominator)),
                   const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                        value: stats.rate, minHeight: 8),
-                  ),
+                  ThickProgressBar(value: stats.rate ?? 0),
                 ],
                 const SizedBox(height: 8),
                 Text(
@@ -283,8 +303,9 @@ class _ExpenseCard extends StatelessWidget {
         children: [
           Text(formatTripMoney(stats.total, currency),
               key: const ValueKey('summary-expense-total'),
-              style: theme.textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w700)),
+              style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: TmPalette.of(context).primaryDark)),
           // 預算差額：超支以警示色
           Text(
             diff == null
@@ -315,6 +336,7 @@ class _ExpenseCard extends StatelessWidget {
                 ratio: c.ratio,
                 trailing:
                     '${formatTripMoney(c.amount, currency)}・${c.percent}%',
+                gradient: ThickProgressBar.chart,
               ),
             const SizedBox(height: 16),
             Text(l10n.summaryDailyExpenses, style: theme.textTheme.titleSmall),
@@ -324,7 +346,7 @@ class _ExpenseCard extends StatelessWidget {
                 label: _dayFormat.format(d.date),
                 ratio: maxDaily == 0 ? 0 : d.amount / maxDaily,
                 trailing: formatTripMoney(d.amount, currency),
-                color: scheme.tertiary,
+                gradient: ThickProgressBar.chart,
               ),
           ],
           const SizedBox(height: 12),
@@ -351,18 +373,19 @@ class _BarRow extends StatelessWidget {
     required this.ratio,
     required this.trailing,
     this.leading,
-    this.color,
+    this.gradient,
   });
 
   final String label;
   final double ratio;
   final String trailing;
   final Widget? leading;
-  final Color? color;
+
+  /// 長條填色；null 時用主題的青綠進度漸層
+  final Gradient? gradient;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     // 比例異常（NaN / 無限大）一律視為 0，避免版面錯亂
     final r = ratio.isFinite ? ratio.clamp(0.0, 1.0).toDouble() : 0.0;
     return Padding(
@@ -372,15 +395,7 @@ class _BarRow extends StatelessWidget {
           if (leading != null) ...[leading!, const SizedBox(width: 6)],
           SizedBox(width: 56, child: Text(label, overflow: TextOverflow.ellipsis)),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: r,
-                minHeight: 12,
-                color: color ?? scheme.primary,
-                backgroundColor: scheme.surfaceContainerHighest,
-              ),
-            ),
+            child: ThickProgressBar(value: r, height: 12, gradient: gradient),
           ),
           const SizedBox(width: 8),
           Text(trailing, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -508,7 +523,6 @@ class _DailyArrivalCard extends StatelessWidget {
               label: l10n.tripDayTab(a.dayIndex + 1),
               ratio: a.planned == 0 ? 0 : a.arrived / a.planned,
               trailing: l10n.summaryDayArrivals(a.arrived, a.planned),
-              color: Colors.green,
             ),
         ],
       ),

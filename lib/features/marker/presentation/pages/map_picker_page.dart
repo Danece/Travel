@@ -218,7 +218,7 @@ class _MapPickerPageState extends ConsumerState<MapPickerPage> {
         title: const Text('需要位置權限'),
         content: const Text(
           '地圖選點功能需要存取您的 GPS 位置。\n\n'
-          '請前往「系統設定 → 應用程式 → Travel Mark → 位置」，'
+          '請前往「系統設定 → 應用程式 → 旅途 → 位置」，'
           '將權限設定為「使用 App 時」後再試一次。',
         ),
         actions: [

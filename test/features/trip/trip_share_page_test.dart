@@ -14,6 +14,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:travel_mark/core/widgets/thick/thick.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
@@ -261,23 +262,23 @@ void main() {
     await pump(tester);
     expect(
         tester
-            .widget<FilledButton>(find.byKey(const ValueKey('share-button')))
+            .widget<ThickButton>(find.byKey(const ValueKey('share-button')))
             .onPressed,
         isNull);
     expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<ThickButton>(
                 find.byKey(const ValueKey('share-save-button')))
             .onPressed,
         isNull);
     expect(
         tester
-            .widget<TextButton>(find.byKey(const ValueKey('share-text-button')))
+            .widget<ThickButton>(find.byKey(const ValueKey('share-text-button')))
             .onPressed,
         isNull);
     expect(
         tester
-            .widget<FilledButton>(
+            .widget<ThickButton>(
                 find.byKey(const ValueKey('share-pdf-button')))
             .onPressed,
         isNull);
@@ -296,7 +297,7 @@ void main() {
     expect(find.text('正在產生 PDF…'), findsOneWidget);
     expect(
         tester
-            .widget<FilledButton>(find.byKey(const ValueKey('share-button')))
+            .widget<ThickButton>(find.byKey(const ValueKey('share-button')))
             .onPressed,
         isNull);
     expect(pdfShared, isEmpty);
@@ -330,7 +331,7 @@ void main() {
     expect(pdfShared, isEmpty);
     expect(
         tester
-            .widget<FilledButton>(
+            .widget<ThickButton>(
                 find.byKey(const ValueKey('share-pdf-button')))
             .onPressed,
         isNotNull);

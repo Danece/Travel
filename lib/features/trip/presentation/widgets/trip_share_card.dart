@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/theme/thick_shape.dart';
+import '../../../../core/widgets/stamp_logo_mark.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/services/trip_share_data.dart';
 import '../../domain/services/trip_share_paging.dart';
@@ -26,7 +29,7 @@ import '../utils/trip_share_text.dart';
 //      回顧版且開啟到達狀態時，右側顯示 已到達 / 略過 / 未到達
 //   3. 花費（僅最後一張，且 showExpenses 為 true、資料含花費時）：
 //      總額與分類；關閉時整區不存在
-//   4. 底部：App 名稱小字（多張時附頁碼）
+//   4. 底部：小印章＋「旅途」（多張時附頁碼）
 
 class TripShareCardWidget extends StatelessWidget {
   const TripShareCardWidget({
@@ -48,15 +51,16 @@ class TripShareCardWidget extends StatelessWidget {
 
   static const double cardWidth = 360;
 
-  // ── 寫死的配色（與標記分享卡同為 Teal 品牌色）──────────────────────────
-  static const _brand = Color(0xFF00796B); // Teal 700
-  static const _brandDark = Color(0xFF004D40); // Teal 900
-  static const _ink = Color(0xFF1F2937);
-  static const _muted = Color(0xFF6B7280);
-  static const _line = Color(0xFFE5E7EB);
-  static const _paper = Color(0xFFFFFFFF);
+  // ── 寫死的配色（1.9.0 設計 token；不讀 Theme）──────────────────────────
+  static const _brand = TmColors.primary;
+  static const _headerLight = Color(0xFF0B8A7A); // 與首頁深色卡相同的漸層
+  static const _headerDark = TmColors.primaryDark;
+  static const _ink = Color(0xFF1C2B27);
+  static const _muted = TmColors.muted;
+  static const _line = TmColors.border;
+  static const _paper = TmColors.background;
   static const _arrived = Color(0xFF2E7D32);
-  static const _skipped = Color(0xFF9E9E9E);
+  static const _skipped = Color(0xFFC62828); // 略過＝紅
   static const _pending = Color(0xFFEF6C00);
 
   /// 回顧版且開啟到達狀態時才畫狀態
@@ -79,8 +83,17 @@ class TripShareCardWidget extends StatelessWidget {
             decoration: TextDecoration.none),
         child: SizedBox(
           width: cardWidth,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: const ShapeDecoration(
+              color: _paper,
+              shape: ThickShape(
+                side: BorderSide(color: _line, width: TmThickness.side),
+                radius: 20,
+                bottomWidth: 5,
+                bottomColor: TmColors.borderStrong,
+              ),
+            ),
             child: ColoredBox(
               color: _paper,
               child: Column(
@@ -120,16 +133,29 @@ class TripShareCardWidget extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [_brand, _brandDark],
+          colors: [_headerLight, _headerDark],
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            data.tripName,
-            style: const TextStyle(
-                color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  data.tripName,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // 白底印章：在深色標題區上清楚可見
+              const StampLogoMark(
+                  size: 44, color: Colors.white, inkColor: _brand),
+            ],
           ),
           const SizedBox(height: 6),
           Text(subtitle,
@@ -170,7 +196,9 @@ class TripShareCardWidget extends StatelessWidget {
 
   /// 非第一張的細條標題：只放旅程名稱
   Widget _slimHeader() => Container(
-        color: _brand,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [_headerLight, _headerDark]),
+        ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
         child: Text(
           data.tripName,
@@ -219,19 +247,7 @@ class TripShareCardWidget extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // 順序圓點
-          Container(
-            width: 22,
-            height: 22,
-            alignment: Alignment.center,
-            decoration:
-                const BoxDecoration(color: _brand, shape: BoxShape.circle),
-            child: Text('${s.order}',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700)),
-          ),
+          _leadingDot(s),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -264,6 +280,38 @@ class TripShareCardWidget extends StatelessWidget {
     );
   }
 
+  /// 列首圓點：已到達＝勾圈、略過＝空圈（僅在畫狀態時），其餘為順序數字
+  Widget _leadingDot(TripShareStop s) {
+    if (_drawStatus && s.status == StopStatus.arrived) {
+      return Container(
+        width: 22,
+        height: 22,
+        decoration:
+            const BoxDecoration(color: _arrived, shape: BoxShape.circle),
+        child: const Icon(Icons.check_rounded, color: Colors.white, size: 15),
+      );
+    }
+    if (_drawStatus && s.status == StopStatus.skipped) {
+      return Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: _skipped, width: 2),
+        ),
+      );
+    }
+    return Container(
+      width: 22,
+      height: 22,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: _brand, shape: BoxShape.circle),
+      child: Text('${s.order}',
+          style: const TextStyle(
+              color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+    );
+  }
+
   Widget _statusChip(StopStatus status) {
     final color = switch (status) {
       StopStatus.arrived => _arrived,
@@ -274,7 +322,8 @@ class TripShareCardWidget extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(TmRadius.chip),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
       child: Text(
         l10n.shareCardStatus(status),
@@ -291,8 +340,9 @@ class TripShareCardWidget extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(18, 14, 18, 4),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F8F7),
+        color: TmColors.tileBackground,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TmColors.tileBorder, width: TmThickness.side),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,15 +388,7 @@ class TripShareCardWidget extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   // 占比長條
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: c.ratio,
-                      minHeight: 5,
-                      color: _brand,
-                      backgroundColor: _line,
-                    ),
-                  ),
+                  _ChartBar(ratio: c.ratio),
                 ],
               ),
             ),
@@ -360,14 +402,18 @@ class TripShareCardWidget extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
         child: Row(
           children: [
-            const Icon(Icons.travel_explore, size: 12, color: _muted),
-            const SizedBox(width: 4),
-            const Text('Travel Mark',
+            const StampLogoMark(size: 16),
+            const SizedBox(width: 6),
+            const Text('旅途',
+                style: TextStyle(
+                    color: _brand, fontSize: 11, fontWeight: FontWeight.w800)),
+            const SizedBox(width: 5),
+            const Text('TRAVELMARK',
                 style: TextStyle(
                     color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.5)),
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.2)),
             const Spacer(),
             if (page.total > 1)
               Text(l10n.shareCardPage(page.index + 1, page.total),
@@ -375,4 +421,36 @@ class TripShareCardWidget extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// 花費占比長條：淺色軌道＋藍色漸層（與旅程總結的圖表長條相同）
+class _ChartBar extends StatelessWidget {
+  const _ChartBar({required this.ratio});
+  final double ratio;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = ratio.isFinite ? ratio.clamp(0.0, 1.0).toDouble() : 0.0;
+    return Container(
+      height: 7,
+      decoration: BoxDecoration(
+        color: TmColors.track,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      alignment: Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: r,
+        heightFactor: 1,
+        child: r <= 0
+            ? null
+            : Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                      colors: [TmColors.chartBright, TmColors.chartDeep]),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+      ),
+    );
+  }
 }

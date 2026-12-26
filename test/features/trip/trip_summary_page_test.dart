@@ -47,6 +47,11 @@ void main() {
               builder: (_, s) =>
                   TripSummaryPage(tripId: s.pathParameters['id']!),
             ),
+            GoRoute(
+              path: 'share',
+              builder: (_, s) =>
+                  Scaffold(body: Text('share ${s.pathParameters['id']}')),
+            ),
           ],
         ),
         GoRoute(
@@ -81,9 +86,17 @@ void main() {
   Future<void> scrollTo(WidgetTester tester, Finder f) async {
     await tester.scrollUntilVisible(f, 200,
         scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(f);
+    // 捲到畫面中央：避免目標停在底部被右下「分享」按鈕蓋住
+    await Scrollable.ensureVisible(tester.element(f), alignment: 0.5);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('右下「分享」按鈕：開啟分享旅程頁', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('summary-share')));
+    await tester.pumpAndSettle();
+    expect(find.text('share t'), findsOneWidget);
+  });
 
   testWidgets('空資料：零地點、零花費、無計畫外到訪都有友善文案', (tester) async {
     await pump(tester);

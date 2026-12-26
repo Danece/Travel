@@ -89,7 +89,7 @@ void main() {
     expect(find.text('Day 3・12/3'), findsOneWidget);
     expect(find.text('地點 a'), findsOneWidget);
     expect(find.text('日本'), findsNWidgets(5));
-    expect(find.text('Travel Mark'), findsOneWidget);
+    expect(find.text('旅途'), findsOneWidget, reason: '底部品牌改為「旅途」');
     expect(find.byKey(const ValueKey('share-card-completion')), findsNothing);
     for (final chip in statusChips) {
       expect(chip, findsNothing, reason: '規劃版不畫到達狀態');

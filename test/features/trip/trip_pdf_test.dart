@@ -101,7 +101,7 @@ void main() {
       expect(c.days[2].emptyLabel, '（未安排）');
       expect(c.days.expand((d) => d.stops).every((s) => s.statusLabel == null),
           isTrue);
-      expect(c.brand, 'Travel Mark');
+      expect(c.brand, '旅途');
     });
 
     test('回顧版 + 到達狀態：達成率與 已到達 / 略過 / 未到達', () async {
@@ -189,7 +189,7 @@ void main() {
       expect(planText, contains('東京五日遊'));
       expect(planText, contains('Day1・12/1'));
       expect(planText, contains('（未安排）'));
-      expect(planText, contains('TravelMark'));
+      expect(planText, contains('旅途'));
       expect(planText, isNot(contains('達成')));
       expect(planText, isNot(contains('已到達')));
 
@@ -222,11 +222,11 @@ void main() {
 
         final names = <String>[];
         for (final (i, page) in pages.indexed) {
-          // 頁尾先畫：Travel / Mark / 頁 / / / 總頁數
-          expect(page.take(5).toList(),
-              ['Travel', 'Mark', '${i + 1}', '/', '$count'],
+          // 頁尾先畫：旅途 / 頁 / / / 總頁數
+          expect(page.take(4).toList(),
+              ['旅途', '${i + 1}', '/', '$count'],
               reason: 'k=$k 第 ${i + 1} 頁頁尾');
-          final body = page.skip(5).toList();
+          final body = page.skip(4).toList();
           // 標題片段「Day」「N・M/D」之後，同一頁至少還有一段內容
           final lastDay = body.lastIndexOf('Day');
           if (lastDay >= 0) {

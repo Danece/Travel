@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'stamp_logo_mark.dart';
 
 import '../../features/marker/domain/entities/marker_category.dart';
 import '../../features/marker/domain/entities/marker_entity.dart';
@@ -80,23 +81,25 @@ class ShareCardWidget extends StatelessWidget {
                       ),
                     ),
 
-                    // 左上角 App 品牌文字
+                    // 左上角 App 品牌：白底小印章＋「旅途」
                     const Positioned(
-                      top: 14,
-                      left: 16,
+                      top: 12,
+                      left: 14,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.travel_explore,
-                              color: Colors.white70, size: 14),
-                          SizedBox(width: 4),
+                          StampLogoMark(
+                              size: 22,
+                              color: Colors.white,
+                              inkColor: TmColors.primary),
+                          SizedBox(width: 6),
                           Text(
-                            'Travel Mark',
+                            '旅途',
                             style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              letterSpacing: 0.5,
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1,
                             ),
                           ),
                         ],
@@ -180,7 +183,7 @@ class ShareCardWidget extends StatelessWidget {
 
               // ── 品牌底條 ───────────────────────────────────────────────────────
               ColoredBox(
-                color: const Color(0xFF00695C), // Teal 700，與 App 主題色一致
+                color: TmColors.primary, // 1.9.0 品牌主色
                 child: SizedBox(
                   height: 38,
                   width: cardWidth,
@@ -188,16 +191,28 @@ class ShareCardWidget extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
-                        const Icon(Icons.travel_explore,
-                            color: Colors.white, size: 16),
-                        const SizedBox(width: 6),
+                        const StampLogoMark(
+                            size: 22,
+                            color: Colors.white,
+                            inkColor: TmColors.primary),
+                        const SizedBox(width: 8),
                         const Text(
-                          'Travel Mark',
+                          '旅途',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'TRAVELMARK',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.4,
                           ),
                         ),
                         const Spacer(),
