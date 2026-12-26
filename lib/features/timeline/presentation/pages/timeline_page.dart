@@ -1,12 +1,13 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/l10n/app_localizations.dart';
-import '../../../../core/utils/photo_path_resolver.dart';
+import '../../../../core/widgets/category_icon.dart';
 import '../../../../core/widgets/rating_stamps.dart';
+import '../../../../core/widgets/thick/thick.dart';
+import '../../../marker/domain/entities/marker_category.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/create_marker_page.dart';
@@ -223,7 +224,7 @@ class _YearFilterBar extends StatelessWidget {
   }
 }
 
-/// 單一年份 Chip，選中時以主題色填滿，未選中為 outline 樣式。
+/// 年份篩選 chip：選取＝淺青綠底＋主色厚邊，未選＝白底
 class _YearChip extends StatelessWidget {
   const _YearChip({
     required this.label,
@@ -237,26 +238,29 @@ class _YearChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? cs.primary : Colors.transparent,
-          border: Border.all(
-            color: isSelected ? cs.primary : cs.outline,
-            width: 1.5,
-          ),
-          borderRadius: BorderRadius.circular(20),
+    final p = TmPalette.of(context);
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      child: Material(
+        color: isSelected ? p.chipSelected : p.field,
+        shape: ThickShape.chip(
+          isSelected ? p.primary : p.border,
+          bottom: isSelected ? p.primary : p.borderStrong,
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? cs.onPrimary : cs.onSurface,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-            fontSize: 13,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? p.primaryDark : null,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                fontSize: 13.5,
+              ),
+            ),
           ),
         ),
       ),
@@ -266,29 +270,32 @@ class _YearChip extends StatelessWidget {
 
 // ── 年份標題列 ────────────────────────────────────────────────────────────────────
 
-/// 年份大標題列，左側軌道以直徑 16 的圓點標示年份節點。
+/// 年份大字，左側時間線上是較大的節點
 class _YearHeader extends StatelessWidget {
   const _YearHeader({required this.year});
   final int year;
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-
+    final p = TmPalette.of(context);
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Rail(dotSize: 16, primaryColor: primary),
+          const _Rail(node: _RailNode.year),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 24, 0, 8),
+              padding: const EdgeInsets.fromLTRB(6, 22, 0, 6),
               child: Text(
                 '$year',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: primary,
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                  color: p.primaryDark,
+                  height: 1.1,
+                  letterSpacing: 1,
+                  fontFamilyFallback: kSerifFontFallback,
+                ),
               ),
             ),
           ),
@@ -300,48 +307,40 @@ class _YearHeader extends StatelessWidget {
 
 // ── 月份標題列 ────────────────────────────────────────────────────────────────────
 
-/// 月份標題列，含橫線分隔與標記數量。
-/// 左側軌道無圓點（dotSize = 0），僅維持連接線的視覺連續性。
+/// 月份分隔線＋筆數 chip（時間線上沒有節點，只維持線條連續）
 class _MonthHeader extends StatelessWidget {
   const _MonthHeader({required this.group});
   final TimelineGroupEntity group;
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-
+    final p = TmPalette.of(context);
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Rail(dotSize: 0, primaryColor: primary),
+          const _Rail(node: _RailNode.none),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 16, 0, 8),
+              padding: const EdgeInsets.fromLTRB(6, 14, 0, 6),
               child: Row(
                 children: [
                   Text(
                     group.monthLabel,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: primary,
-                        ),
-                  ),
-                  const SizedBox(width: 8),
-                  // 橫線分隔
-                  Expanded(
-                    child: Container(
-                      height: 1,
-                      color: primary.withValues(alpha: 0.3),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: p.primary,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${group.markerCount} 筆',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(height: 1.5, color: p.border),
+                  ),
+                  const SizedBox(width: 10),
+                  StatusChip(
+                    label: '${group.markerCount} 筆',
+                    kind: StatusChipKind.info,
                   ),
                 ],
               ),
@@ -353,9 +352,8 @@ class _MonthHeader extends StatelessWidget {
   }
 }
 
-// ── 標記卡片列（軌道 + 卡片）─────────────────────────────────────────────────────
+// ── 標記卡片列（時間線 + 卡片）─────────────────────────────────────────────────
 
-/// 包含左側軌道（直徑 12 圓點）與右側標記卡片的完整列。
 class _MarkerCardRow extends StatelessWidget {
   const _MarkerCardRow({
     required this.marker,
@@ -369,17 +367,16 @@ class _MarkerCardRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Rail(dotSize: 12, primaryColor: primary),
+          const _Rail(node: _RailNode.marker),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
-              child: _MarkerCard(marker: marker, onTap: onTap, onShare: onShare),
+              padding: const EdgeInsets.fromLTRB(6, 6, 0, 6),
+              child:
+                  _MarkerCard(marker: marker, onTap: onTap, onShare: onShare),
             ),
           ),
         ],
@@ -388,7 +385,7 @@ class _MarkerCardRow extends StatelessWidget {
   }
 }
 
-/// 標記卡片本體（Card + InkWell）。
+/// 標記卡：種類圖示方塊、名稱、國家、日期（有天氣時加溫度）、印章評分、右側分享方塊鈕
 class _MarkerCard extends StatelessWidget {
   const _MarkerCard({
     required this.marker,
@@ -402,68 +399,51 @@ class _MarkerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final p = TmPalette.of(context);
+    final isEn = AppLocalizations.of(context).isEn;
     final d = marker.createdAt;
-    final dateStr =
-        '${d.year}/${d.month.toString().padLeft(2, '0')}/'
+    final dateStr = '${d.year}/${d.month.toString().padLeft(2, '0')}/'
         '${d.day.toString().padLeft(2, '0')}';
+    final muted = TextStyle(fontSize: 12.5, color: p.muted);
 
     return Card(
       // 卡片外型由主題的 ThickShape 統一提供
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 左側 60×60 縮圖
-              _CardThumbnail(marker: marker),
-              const SizedBox(width: 10),
-
-              // 右側資訊欄
+              CategoryTile(MarkerCategory.fromString(marker.category),
+                  size: 50),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 標題（粗體，單行截斷）
                     Text(
                       marker.title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 15.5, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
-
                     // 國旗 emoji + 國家名稱（依語系，經 CountryNormalizer.displayName）
                     Text(
-                      countryLabel(marker.country,
-                          isEn: AppLocalizations.of(context).isEn),
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: onSurfaceVariant),
+                      countryLabel(marker.country, isEn: isEn),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: muted,
                     ),
-                    const SizedBox(height: 4),
-
-                    // 日期 + 天氣 icon（size 14）+ 氣溫
+                    const SizedBox(height: 3),
                     Row(
                       children: [
-                        Text(
-                          dateStr,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: onSurfaceVariant),
-                        ),
+                        Text(dateStr, style: muted),
                         if (marker.weatherCondition != null) ...[
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 8),
                           WeatherIconWidget(
                             condition: marker.weatherCondition!,
                             size: 14,
@@ -471,37 +451,18 @@ class _MarkerCard extends StatelessWidget {
                           ),
                           if (marker.temperature != null) ...[
                             const SizedBox(width: 2),
-                            Text(
-                              '${marker.temperature}°C',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: onSurfaceVariant),
-                            ),
+                            Text('${marker.temperature}°C', style: muted),
                           ],
                         ],
                       ],
                     ),
-                    const SizedBox(height: 4),
-
-                    // 印章評分（唯讀）
+                    const SizedBox(height: 5),
                     RatingStamps(rating: marker.rating, size: 14),
                   ],
                 ),
               ),
-
-              // 分享按鈕（小型，置右對齊頂部）
-              SizedBox(
-                width: 32,
-                height: 32,
-                child: IconButton(
-                  icon: const Icon(Icons.ios_share_outlined, size: 15),
-                  onPressed: onShare,
-                  tooltip: '分享',
-                  padding: EdgeInsets.zero,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+              const SizedBox(width: 8),
+              _ShareSquareButton(onTap: onShare),
             ],
           ),
         ),
@@ -510,99 +471,100 @@ class _MarkerCard extends StatelessWidget {
   }
 }
 
-// ── 卡片縮圖 ──────────────────────────────────────────────────────────────────────
-
-/// 60×60 卡片縮圖；無照片時優先顯示天氣 icon，否則顯示地球 icon。
-class _CardThumbnail extends StatelessWidget {
-  const _CardThumbnail({required this.marker});
-  final MarkerEntity marker;
+/// 右側分享方塊鈕（40×40 厚度次按鈕）
+class _ShareSquareButton extends StatelessWidget {
+  const _ShareSquareButton({required this.onTap});
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final rawPhotoPath =
-        marker.photoPaths.isNotEmpty ? marker.photoPaths.first : null;
-    // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑
-    final photoPath = rawPhotoPath != null
-        ? PhotoPathResolver.resolve(rawPhotoPath)
-        : null;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: 60,
-        height: 60,
-        child: photoPath != null && File(photoPath).existsSync()
-            ? Image.file(
-                File(photoPath),
-                width: 60,
-                height: 60,
-                fit: BoxFit.cover,
-                cacheWidth: 120,
-                errorBuilder: (_, __, ___) => _placeholder(context),
-              )
-            : _placeholder(context),
+    final p = TmPalette.of(context);
+    return Tooltip(
+      message: '分享',
+      child: Material(
+        color: p.field,
+        shape: ThickShape(
+          side: BorderSide(color: p.primary, width: TmThickness.side),
+          radius: 12,
+          bottomWidth: 3.5,
+          bottomColor: p.primary,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Icon(Icons.ios_share_rounded, size: 19, color: p.primary),
+            ),
+          ),
+        ),
       ),
     );
   }
-
-  Widget _placeholder(BuildContext context) => Container(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: Center(
-          child: marker.weatherCondition != null
-              ? WeatherIconWidget(
-                  condition: marker.weatherCondition!,
-                  size: 28,
-                  showLabel: false,
-                )
-              : Icon(
-                  Icons.public,
-                  size: 28,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-        ),
-      );
 }
 
-// ── 時間軸軌道（左側線條 + 節點圓點）────────────────────────────────────────────
+// ── 時間軸軌道（左側 3dp 青綠漸層線＋節點）─────────────────────────────────────
 
-/// 時間軸左側軌道，寬度固定 56dp。
-///
-/// 使用 [Column] 分為三段（上線 / 圓點 / 下線），搭配父層 [IntrinsicHeight]
-/// 確保線條貫穿整個列高。[dotSize] 為 0 時僅顯示連接線（月份標題列使用）。
+enum _RailNode { none, year, marker }
+
+/// 時間軸左側軌道，寬 44dp。
+/// 線條每列各畫一段、顏色固定（橫向漸層），上下列接起來看是一條連續的線；
+/// 年份節點為實心大圓點，標記節點為白底主色邊的小圓點。
 class _Rail extends StatelessWidget {
-  const _Rail({required this.dotSize, required this.primaryColor});
+  const _Rail({required this.node});
 
-  final double dotSize;
-  final Color primaryColor;
+  final _RailNode node;
 
   @override
   Widget build(BuildContext context) {
-    final lineColor = primaryColor.withValues(alpha: 0.4);
+    final p = TmPalette.of(context);
+    final line = Center(
+      child: Container(
+        width: 3,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [p.primaryBright, p.primaryDark],
+          ),
+        ),
+      ),
+    );
+
+    final Widget? dot = switch (node) {
+      _RailNode.none => null,
+      _RailNode.year => Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [p.primaryBright, p.primaryDark],
+            ),
+            shape: BoxShape.circle,
+            border: Border.all(color: p.background, width: 3),
+          ),
+        ),
+      _RailNode.marker => Container(
+          width: 13,
+          height: 13,
+          decoration: BoxDecoration(
+            color: p.field,
+            shape: BoxShape.circle,
+            border: Border.all(color: p.primary, width: 3),
+          ),
+        ),
+    };
 
     return SizedBox(
-      width: 56,
+      width: 44,
       child: Column(
         children: [
-          // 上半段連接線
-          Expanded(
-            child: Center(child: Container(width: 2, color: lineColor)),
-          ),
-
-          // 節點圓點（dotSize == 0 時不渲染，月份標題列用此省略節點）
-          if (dotSize > 0)
-            Container(
-              width: dotSize,
-              height: dotSize,
-              decoration: BoxDecoration(
-                color: primaryColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-
-          // 下半段連接線
-          Expanded(
-            child: Center(child: Container(width: 2, color: lineColor)),
-          ),
+          Expanded(child: line),
+          if (dot != null) dot,
+          Expanded(child: line),
         ],
       ),
     );

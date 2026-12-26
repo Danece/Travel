@@ -99,7 +99,11 @@ void main() {
           reason: 'JPY 沒有小數');
 
       await tester.enterText(amount, '1200');
+      // 分類改為下拉選單：先展開再選
+      await tester.tap(find.byKey(const ValueKey('expense-category')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('expense-cat-transport')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('expense-note')), '地鐵');
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('expense-save')));
@@ -132,6 +136,39 @@ void main() {
       expect(repo.expenses.values.single.stopId, 'b');
     });
 
+    testWidgets('關聯地點：展開式選單在欄位下方展開，選完收起並存入', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(tester.view.reset);
+      await pumpDetail(tester);
+      await tapFab(tester);
+
+      final options = find.byKey(const ValueKey('expense-stop-options'));
+      expect(options, findsNothing);
+      expect(find.text('不關聯'), findsOneWidget, reason: '預設不關聯');
+
+      await tester.tap(find.byKey(const ValueKey('expense-stop')));
+      await tester.pumpAndSettle();
+      expect(options, findsOneWidget);
+      // 清單在欄位正下方，不是另開的浮動選單
+      expect(
+          tester.getTopLeft(options).dy,
+          greaterThan(tester
+              .getBottomLeft(find.byKey(const ValueKey('expense-stop')))
+              .dy));
+      expect(find.byKey(const ValueKey('expense-stop-a')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('expense-stop-a')));
+      await tester.pumpAndSettle();
+      expect(options, findsNothing, reason: '選完自動收起');
+      expect(find.text('Day 1・地點 a'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('expense-amount')), '300');
+      await tester.tap(find.byKey(const ValueKey('expense-save')));
+      await tester.pumpAndSettle();
+      expect(repo.expenses.values.single.stopId, 'a');
+    });
+
     testWidgets('金額驗證：0、超出小數位不可存檔', (tester) async {
       await pumpDetail(tester);
       await tapFab(tester);
@@ -157,6 +194,10 @@ void main() {
 
   group('花費分頁', () {
     testWidgets('依日期分組與小計；摘要顯示總花費 / 預算與進度條', (tester) async {
+      // 卡片變高後，用手機尺寸的畫面讓所有花費都在可視範圍內
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(tester.view.reset);
       repo.expenses
         ..['e1'] = expense('e1', 1200, DateTime(2026, 12, 1, 12), note: '拉麵', stop: 'a')
         ..['e2'] = expense('e2', 800, DateTime(2026, 12, 1, 18), category: 'ticket')

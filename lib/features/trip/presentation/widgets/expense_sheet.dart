@@ -5,6 +5,10 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/category_icon.dart';
+import '../../../../core/widgets/thick/thick.dart';
+import '../../../../core/widgets/thick_dropdown_field.dart';
+import '../../../marker/domain/entities/marker_category.dart';
 import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/trip_entity.dart';
@@ -245,6 +249,7 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final p = TmPalette.of(context);
     final decimals = currencyDecimals(_currency);
 
     return Padding(
@@ -282,7 +287,9 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                 key: const ValueKey('expense-amount'),
                 controller: _amount,
                 autofocus: true,
-                style: theme.textTheme.headlineSmall,
+                // 金額大字
+                style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800, color: p.primaryDark),
                 keyboardType:
                     TextInputType.numberWithOptions(decimal: decimals > 0),
                 inputFormatters: [
@@ -292,7 +299,6 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                 decoration: InputDecoration(
                   labelText: l10n.expenseAmount,
                   suffixText: _currency,
-                  border: const OutlineInputBorder(),
                 ),
                 validator: (v) {
                   final (_, error) = parseExpenseAmount(v ?? '', _currency);
@@ -304,19 +310,21 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
               ),
               const SizedBox(height: 14),
 
-              // ── 分類（一鍵選取）──────────────────────────────────────────
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
+              // ── 分類（下拉選單）──────────────────────────────────────────
+              ThickDropdownField<ExpenseCategory>(
+                fieldKey: const ValueKey('expense-category'),
+                optionsKey: const ValueKey('expense-category-options'),
+                label: l10n.expenseCategoryLabel,
+                value: _category,
+                enabled: !_busy,
+                onChanged: (c) => setState(() => _category = c),
+                items: [
                   for (final c in ExpenseCategory.values)
-                    ChoiceChip(
+                    ThickDropdownItem(
                       key: ValueKey('expense-cat-${c.name}'),
-                      avatar: Icon(expenseCategoryIcon(c), size: 18),
-                      label: Text(l10n.expenseCategoryName(c)),
-                      selected: _category == c,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => _category = c),
+                      value: c,
+                      label: l10n.expenseCategoryName(c),
+                      leading: _ExpenseCategoryTile(c),
                     ),
                 ],
               ),
@@ -328,50 +336,63 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                 controller: _note,
                 decoration: InputDecoration(
                   labelText: l10n.expenseNote,
-                  border: const OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
               const SizedBox(height: 14),
 
               // ── 關聯地點 ────────────────────────────────────────────────
+              // 與種類相同的展開式選單：在欄位正下方展開，不另開浮動選單
               // 以旅程 id 作為選單的 key（地點清單屬於這個旅程）
               KeyedSubtree(
                 key: ValueKey('expense-stop-of-${_trip.id}'),
-                child: DropdownButtonFormField<String?>(
-                  key: const ValueKey('expense-stop'),
-                  initialValue: _stopId,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: l10n.expenseStop,
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                child: ThickDropdownField<String?>(
+                  fieldKey: const ValueKey('expense-stop'),
+                  optionsKey: const ValueKey('expense-stop-options'),
+                  label: l10n.expenseStop,
+                  value: _stopId,
+                  enabled: !_busy,
+                  onChanged: (v) => setState(() => _stopId = v),
                   items: [
-                    DropdownMenuItem<String?>(
-                        value: null, child: Text(l10n.expenseStopNone)),
+                    ThickDropdownItem<String?>(
+                      key: const ValueKey('expense-stop-none'),
+                      value: null,
+                      label: l10n.expenseStopNone,
+                      leading: const _StopLeading(null),
+                    ),
                     for (final s in _stops)
-                      DropdownMenuItem<String?>(
+                      ThickDropdownItem<String?>(
+                        key: ValueKey('expense-stop-${s.id}'),
                         value: s.id,
-                        child: Text(
-                            '${l10n.tripDayTab(s.dayIndex + 1)}・${s.name}',
-                            overflow: TextOverflow.ellipsis),
+                        label: '${l10n.tripDayTab(s.dayIndex + 1)}・${s.name}',
+                        leading: _StopLeading(s),
                       ),
                   ],
-                  onChanged: (v) => setState(() => _stopId = v),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
 
               // ── 時間 ────────────────────────────────────────────────────
-              ListTile(
-                key: const ValueKey('expense-time'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.schedule),
-                title: Text(l10n.expenseTime),
-                trailing: Text(_timeFormat.format(_spentAt)),
-                onTap: _busy ? null : _pickTime,
+              Material(
+                color: p.field,
+                shape: ThickShape(
+                  side: BorderSide(color: p.border, width: TmThickness.side),
+                  radius: TmRadius.field,
+                  bottomWidth: TmThickness.fieldBottom,
+                  bottomColor: p.borderStrong,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  key: const ValueKey('expense-time'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  leading: Icon(Icons.schedule, color: p.primary),
+                  title: Text(l10n.expenseTime),
+                  trailing: Text(_timeFormat.format(_spentAt),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  onTap: _busy ? null : _pickTime,
+                ),
               ),
+              const SizedBox(height: 16),
 
               if (_error != null)
                 Padding(
@@ -380,23 +401,80 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                       style: TextStyle(color: theme.colorScheme.error)),
                 ),
 
-              FilledButton.icon(
+              // 「儲存」主按鈕
+              ThickButton(
                 key: const ValueKey('expense-save'),
                 onPressed: _busy ? null : _save,
-                icon: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: AppSpinner(strokeWidth: 2))
-                    : const Icon(Icons.check),
-                label: Text(l10n.expenseSave),
-                style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48)),
+                minHeight: 52,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: AppSpinner(strokeWidth: 2))
+                        : const Icon(Icons.check),
+                    const SizedBox(width: 8),
+                    Text(l10n.expenseSave),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 下拉選單裡的花費分類圖示方塊
+class _ExpenseCategoryTile extends StatelessWidget {
+  const _ExpenseCategoryTile(this.category);
+  final ExpenseCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = TmPalette.of(context);
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: p.chipSelected,
+        borderRadius: BorderRadius.circular(TmRadius.tile - 3),
+        border: Border.all(color: p.border, width: TmThickness.side),
+      ),
+      child: Icon(expenseCategoryIcon(category), size: 19, color: p.primary),
+    );
+  }
+}
+
+/// 關聯地點選項前的圖示：地點用其標記種類，「不關聯」用淡色的斷開圖示
+class _StopLeading extends StatelessWidget {
+  const _StopLeading(this.stop);
+  final TripStopEntity? stop;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stop;
+    if (s == null) {
+      final p = TmPalette.of(context);
+      return Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: p.field,
+          borderRadius: BorderRadius.circular(TmRadius.tile - 3),
+          border: Border.all(color: p.border, width: TmThickness.side),
+        ),
+        child: Icon(Icons.link_off_rounded, size: 18, color: p.muted),
+      );
+    }
+    return CategoryTile(
+      s.category == null
+          ? MarkerCategory.other
+          : MarkerCategory.fromString(s.category!),
+      size: 34,
     );
   }
 }

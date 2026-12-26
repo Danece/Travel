@@ -306,7 +306,6 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
     final trip = widget.trip;
     final l10n = widget.l10n;
     final dayCount = _dayCount;
-    final tabCount = _tabCount;
     final expenses = widget.expensesAsync.valueOrNull ?? const [];
     // 地點列顯示的花費小計
     final stopSubtotals = expenseSubtotalsByStop(expenses, trip.currency);
@@ -324,8 +323,9 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
           ),
         TabBar(
           controller: _tabs,
-          isScrollable: tabCount > 4,
-          tabAlignment: tabCount > 4 ? TabAlignment.start : null,
+          // Day 分頁：5 天以內等寬排列，超過 5 天改為可左右捲動
+          isScrollable: dayCount > 5,
+          tabAlignment: dayCount > 5 ? TabAlignment.start : null,
           tabs: [
             for (var i = 0; i < dayCount; i++)
               Tab(
@@ -765,8 +765,10 @@ class _StopTile extends StatelessWidget {
         : MarkerCategory.fromString(stop.category!);
     final skipped = stop.status == StopStatus.skipped;
 
-    return Material(
-      type: MaterialType.transparency,
+    // 每個地點一張厚度卡片（外型由主題 CardTheme 提供）
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      clipBehavior: Clip.antiAlias,
       child: Row(
         children: [
           Expanded(

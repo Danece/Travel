@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/widgets/category_icon.dart';
+import '../../../../core/widgets/rating_stamps.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/widgets/thick/thick.dart';
@@ -253,12 +256,12 @@ class _FootprintHeroCard extends StatelessWidget {
           onTap: onTap,
           child: Stack(
             children: [
-              // 背景裝飾：淡淡的地球圖示，不搶主體
-              Positioned(
-                right: -18,
-                top: -18,
-                child: Icon(Icons.public_rounded,
-                    size: 130, color: Colors.white.withValues(alpha: 0.07)),
+              // 背景插圖：淡淡的地球（經緯線），不搶主體
+              const Positioned(
+                right: -26,
+                top: -22,
+                child: CustomPaint(
+                    size: Size.square(150), painter: _GlobeArtPainter()),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -493,58 +496,80 @@ class _CountryLegend extends StatelessWidget {
   }
 }
 
-// ── 小卡共用外框 ──────────────────────────────────────────────────────────────
+// ── 小卡共用外框：與主卡相同的深色漸層厚度卡片 ─────────────────────────────────
+//
+// 三張統計卡樣式一致（深青綠斜向漸層、1.5dp 深色外框、5dp 底邊、頂部內側高光），
+// 只有右上角的背景插圖不同：地球（足跡）、印章（評分）、山與鳥居（種類）。
+
+const _tileMuted = Color(0xB8FFFFFF); // 白 72%
 
 class _StatTile extends StatelessWidget {
   const _StatTile({
     required this.tileKey,
     required this.title,
     required this.onTap,
+    required this.art,
+    this.artRight = -14,
+    this.artTop = -10,
     required this.child,
   });
 
   final Key tileKey;
   final String title;
   final VoidCallback? onTap;
+
+  /// 右上角的背景插圖
+  final Widget art;
+  final double artRight;
+  final double artTop;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final p = TmPalette.of(context);
-    // 厚度卡片外型（與全 App 卡片一致）
-    final shape = ThickShape.card(p);
     return Material(
-      color: p.surface,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: tileKey,
-        customBorder: shape,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      color: Colors.transparent,
+      child: Ink(
+        decoration: const ShapeDecoration(
+          gradient: LinearGradient(
+            colors: _FootprintHeroCard._gradient,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          shape: _FootprintHeroCard._heroShape,
+        ),
+        child: InkWell(
+          key: tileKey,
+          customBorder: _FootprintHeroCard._heroShape,
+          onTap: onTap,
+          child: Stack(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600)),
-                  ),
-                  if (onTap != null)
-                    Icon(Icons.chevron_right_rounded,
-                        size: 18, color: scheme.outline),
-                ],
+              Positioned(right: artRight, top: artTop, child: art),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 10, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: _tileMuted,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                        if (onTap != null)
+                          const Icon(Icons.chevron_right_rounded,
+                              size: 18, color: _tileMuted),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Expanded(child: child),
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
-              Expanded(child: child),
             ],
           ),
         ),
@@ -553,7 +578,32 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-// ── 小卡：平均評分 ────────────────────────────────────────────────────────────
+/// 深色卡上的細長占比條：半透明白軌道＋金色填色
+class _DarkShareBar extends StatelessWidget {
+  const _DarkShareBar({required this.value});
+  final double value;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 8,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: value.clamp(0.0, 1.0),
+          child: Container(
+            decoration: BoxDecoration(
+              color: kStatsCountryColors.first,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        ),
+      );
+}
+
+// ── 小卡：平均評分（背景＝打勾戳印）────────────────────────────────────────────────
 
 class _RatingTile extends StatelessWidget {
   const _RatingTile({required this.data, required this.onTap});
@@ -561,100 +611,57 @@ class _RatingTile extends StatelessWidget {
   final HomeStatsData data;
   final VoidCallback? onTap;
 
-  static const _amber = Color(0xFFF5A623);
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final avg = data.averageRating;
     final hasRating = avg > 0;
-    final maxCount = data.ratingCounts.fold(0, (a, b) => a > b ? a : b);
 
     return _StatTile(
       tileKey: const ValueKey('stats-rating'),
       title: l10n.homeAvgRating,
       onTap: onTap,
+      // 背景＝蓋上打勾的評分戳印，放大、淡化、微微傾斜
+      art: Transform.rotate(
+        angle: -0.2,
+        child: CustomPaint(
+          size: const Size.square(98),
+          painter: StampPainter(
+            stamped: true,
+            color: Colors.white.withValues(alpha: 0.15),
+          ),
+        ),
+      ),
+      artRight: -16,
+      artTop: -16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              // 環形：平均 / 5
-              SizedBox(
-                width: 58,
-                height: 58,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: hasRating ? avg / 5 : 0,
-                        strokeWidth: 6,
-                        strokeCap: StrokeCap.round,
-                        color: _amber,
-                        backgroundColor: _amber.withValues(alpha: 0.15),
-                      ),
-                    ),
-                    Text(hasRating ? avg.toStringAsFixed(1) : '--',
-                        style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              // 直方圖：1★ → 5★
-              Expanded(
-                child: SizedBox(
-                  height: 56, // 長條最高 34 + 間距 3 + 星等數字一行
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (var i = 0; i < 5; i++) ...[
-                        if (i > 0) const SizedBox(width: 3),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Container(
-                                height: maxCount == 0
-                                    ? 3
-                                    : 3 +
-                                        31 * data.ratingCounts[i] / maxCount,
-                                decoration: BoxDecoration(
-                                  color: _amber.withValues(
-                                      alpha: 0.35 + 0.65 * (i + 1) / 5),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text('${i + 1}',
-                                  style: TextStyle(
-                                      fontSize: 9.5,
-                                      color: scheme.onSurfaceVariant)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          Text(hasRating ? avg.toStringAsFixed(1) : '--',
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                  fontFeatures: [FontFeature.tabularFigures()])),
+          const SizedBox(height: 6),
+          // 5 枚印章：四捨五入後的平均分數
+          RatingStamps(
+            rating: hasRating ? avg.round() : 0,
+            size: 16,
+            emptyColor: Colors.white38,
           ),
           const Spacer(),
           const SizedBox(height: 8),
           Text(l10n.statsRatedCount(data.ratedCount),
-              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+              style: const TextStyle(fontSize: 11.5, color: _tileMuted)),
         ],
       ),
     );
   }
 }
 
-// ── 小卡：熱門種類 ────────────────────────────────────────────────────────────
+// ── 小卡：熱門種類（背景＝鳥居）───────────────────────────────────────────
 
 class _CategoryTile extends StatelessWidget {
   const _CategoryTile({required this.data, required this.onTap});
@@ -662,73 +669,84 @@ class _CategoryTile extends StatelessWidget {
   final HomeStatsData data;
   final VoidCallback? onTap;
 
-  static const _green = Color(0xFF10B981);
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final top = data.topCategory;
 
     return _StatTile(
       tileKey: const ValueKey('stats-category'),
       title: l10n.homeTopCategory,
       onTap: onTap,
+      // 背景＝鳥居圖示（與「文化」種類同一張），放大、淡化、微微傾斜
+      art: Transform.rotate(
+        angle: -0.12,
+        child: CategoryIcon(
+          MarkerCategory.culture,
+          size: 100,
+          strokeWidth: 1.3,
+          color: Colors.white.withValues(alpha: 0.14),
+        ),
+      ),
+      artRight: -16,
+      artTop: -14,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              // 種類圖示方塊（取代 emoji）；尚無資料時顯示空白方塊
-              top == null
-                  ? Container(
-                      width: 48,
-                      height: 48,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: _green.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Text('—', style: TextStyle(fontSize: 20)),
-                    )
-                  : CategoryTile(top, size: 48),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(top?.localizedLabel(l10n.isEn) ?? '--',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 2),
-                    Text(l10n.recordCount(data.topCategoryCount),
-                        style: TextStyle(
-                            fontSize: 11.5, color: scheme.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          Text(top?.localizedLabel(l10n.isEn) ?? '--',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  height: 1.25)),
+          const SizedBox(height: 2),
+          Text(l10n.recordCount(data.topCategoryCount),
+              style: const TextStyle(fontSize: 12, color: _tileMuted)),
           const Spacer(),
           const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: data.topCategoryShare,
-              minHeight: 6,
-              color: _green,
-              backgroundColor: _green.withValues(alpha: 0.15),
-            ),
-          ),
+          _DarkShareBar(value: data.topCategoryShare),
           const SizedBox(height: 6),
           Text(l10n.statsShare(percentOf(data.topCategoryShare)),
-              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+              style: const TextStyle(fontSize: 11.5, color: _tileMuted)),
         ],
       ),
     );
   }
+}
+
+// ── 背景插圖（白色細線、低透明度）────────────────────────────────────────────
+
+Paint _artPaint(double alpha, double width) => Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = width
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round
+  ..color = Colors.white.withValues(alpha: alpha);
+
+/// 地球：外圓＋經線（橢圓）＋緯線
+class _GlobeArtPainter extends CustomPainter {
+  const _GlobeArtPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2 - 4;
+    final paint = _artPaint(0.10, 3);
+    canvas.drawCircle(c, r, paint);
+    for (final k in [0.0, 0.45, 0.8]) {
+      canvas.drawOval(
+          Rect.fromCenter(center: c, width: 2 * r * (1 - k), height: 2 * r),
+          paint);
+    }
+    for (final k in [-0.55, 0.0, 0.55]) {
+      final y = c.dy + r * k;
+      final half = r * math.sqrt(1 - k * k);
+      canvas.drawLine(Offset(c.dx - half, y), Offset(c.dx + half, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }

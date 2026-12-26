@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:travel_mark/core/widgets/thick/thick.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_list_page.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
@@ -161,9 +162,9 @@ void main() {
       expect(find.text('還有 2 天出發'), findsOneWidget);
       expect(find.text('已安排 2/4 天'), findsOneWidget);
       expect(find.text('3 個地點'), findsOneWidget);
-      final bar = tester.widget<LinearProgressIndicator>(find.descendant(
+      final bar = tester.widget<ThickProgressBar>(find.descendant(
           of: find.byKey(const ValueKey('trip-plan-card-p')),
-          matching: find.byType(LinearProgressIndicator)));
+          matching: find.byType(ThickProgressBar)));
       expect(bar.value, 0.5);
 
       await tester.tap(find.text('大阪'));
@@ -228,9 +229,9 @@ void main() {
       expect(text('trip-record-arrived-done'), '已到達 3/4 個地點');
       expect(text('trip-record-arrived-on'), '尚未安排地點');
       expect(text('trip-record-spent-on'), '總花費 ¥0');
-      final bar = tester.widget<LinearProgressIndicator>(find.descendant(
+      final bar = tester.widget<ThickProgressBar>(find.descendant(
           of: find.byKey(const ValueKey('trip-record-card-done')),
-          matching: find.byType(LinearProgressIndicator)));
+          matching: find.byType(ThickProgressBar)));
       expect(bar.value, 0.75);
     });
   });

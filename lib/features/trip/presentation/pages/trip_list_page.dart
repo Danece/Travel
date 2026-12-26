@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_status.dart';
 import '../../domain/entities/trip_stop_entity.dart';
@@ -192,16 +193,29 @@ class _TripListPageState extends ConsumerState<TripListPage>
       appBar: AppBar(
         leading: _homeButton(l10n),
         title: Text(l10n.tripListTitle),
-        bottom: TabBar(
-          controller: tabs,
-          tabs: [
-            Tab(
-                key: const ValueKey('trip-tab-planning'),
-                text: l10n.tripTabPlanning),
-            Tab(
-                key: const ValueKey('trip-tab-records'),
-                text: l10n.tripTabRecords),
-          ],
+        // 旅程規劃／紀錄改為厚度分段按鈕；左右滑動切換仍由 TabController 處理
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(62),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: AnimatedBuilder(
+              animation: tabs,
+              builder: (_, __) => ThickSegmented<int>(
+                selected: tabs.index,
+                onChanged: tabs.animateTo,
+                segments: [
+                  ThickSegment(
+                      value: _planningTab,
+                      key: const ValueKey('trip-tab-planning'),
+                      label: l10n.tripTabPlanning),
+                  ThickSegment(
+                      value: 1 - _planningTab,
+                      key: const ValueKey('trip-tab-records'),
+                      label: l10n.tripTabRecords),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
       // 唯一的「新增旅程」入口：只在旅程規劃分頁顯示
@@ -413,17 +427,12 @@ class _PlanningTripCard extends ConsumerWidget {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                minHeight: 6,
-                                value: readiness == null
-                                    ? 0
-                                    : readiness.plannedDays /
-                                        readiness.totalDays,
-                                backgroundColor:
-                                    scheme.surfaceContainerHighest,
-                              ),
+                            child: ThickProgressBar(
+                              height: 9,
+                              value: readiness == null
+                                  ? 0
+                                  : readiness.plannedDays /
+                                      readiness.totalDays,
                             ),
                           ),
                         ],
@@ -591,18 +600,11 @@ class _TripCard extends ConsumerWidget {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                minHeight: 6,
-                                value: completion == null ||
-                                        !completion.hasStops
-                                    ? 0
-                                    : completion.arrived / completion.total,
-                                color: accent,
-                                backgroundColor:
-                                    scheme.surfaceContainerHighest,
-                              ),
+                            child: ThickProgressBar(
+                              height: 9,
+                              value: completion == null || !completion.hasStops
+                                  ? 0
+                                  : completion.arrived / completion.total,
                             ),
                           ),
                         ],
@@ -626,15 +628,22 @@ class _TripCard extends ConsumerWidget {
                       ),
                       // ── 記一筆 ──
                       if (onAddExpense != null) ...[
-                        const SizedBox(height: 8),
-                        const Divider(height: 1),
-                        const SizedBox(height: 6),
-                        Center(
-                          child: FilledButton.tonalIcon(
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ThickButton(
                             key: ValueKey('trip-card-expense-${trip.id}'),
+                            variant: ThickButtonVariant.secondary,
+                            minHeight: 42,
                             onPressed: onAddExpense,
-                            icon: const Icon(Icons.add_card, size: 18),
-                            label: Text(l10n.expenseAdd),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.add_card, size: 18),
+                                const SizedBox(width: 6),
+                                Text(l10n.expenseAdd),
+                              ],
+                            ),
                           ),
                         ),
                       ],

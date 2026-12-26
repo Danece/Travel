@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/trip_entity.dart';
 import '../../domain/entities/trip_expense_entity.dart';
@@ -42,10 +43,9 @@ class ExpenseSummaryCard extends StatelessWidget {
 
     return Card(
       key: const ValueKey('expense-summary'),
-      elevation: 0,
       // 超出預算時改用錯誤色底，其餘沿用主題卡片色
       color: over ? scheme.errorContainer : null,
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      margin: const EdgeInsets.fromLTRB(14, 12, 14, 4),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -76,15 +76,13 @@ class ExpenseSummaryCard extends StatelessWidget {
             ),
             if (progress.hasBudget) ...[
               const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  key: const ValueKey('expense-progress'),
-                  value: progress.barValue,
-                  minHeight: 8,
-                  color: accent,
-                  backgroundColor: scheme.surface,
-                ),
+              // 厚度進度條；超出預算時改為錯誤色
+              ThickProgressBar(
+                key: const ValueKey('expense-progress'),
+                value: progress.barValue,
+                gradient: over
+                    ? LinearGradient(colors: [scheme.error, scheme.error])
+                    : null,
               ),
               if (over) ...[
                 const SizedBox(height: 8),
@@ -168,17 +166,18 @@ class TripExpenseList extends StatelessWidget {
           // 日期標頭與當日小計
           Padding(
             key: ValueKey('expense-day-${g.date.toIso8601String()}'),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
             child: Row(
               children: [
                 Expanded(
                   child: Text(_dayFormat.format(g.date),
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w600)),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: TmPalette.of(context).primary)),
                 ),
                 Text(formatTripMoney(g.subtotal, currency),
                     style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w600)),
+                        ?.copyWith(fontWeight: FontWeight.w700)),
               ],
             ),
           ),
@@ -224,12 +223,22 @@ class _ExpenseTile extends StatelessWidget {
     final theme = Theme.of(context);
     final category = ExpenseCategory.fromDb(expense.category);
     final note = expense.note;
-    return ListTile(
+    final p = TmPalette.of(context);
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
       onTap: onTap,
-      leading: CircleAvatar(
-        backgroundColor: theme.colorScheme.secondaryContainer,
-        child: Icon(expenseCategoryIcon(category),
-            color: theme.colorScheme.onSecondaryContainer, size: 20),
+      contentPadding: const EdgeInsets.only(left: 12, right: 2),
+      leading: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: p.chipSelected,
+          borderRadius: BorderRadius.circular(TmRadius.tile),
+          border: Border.all(color: p.border, width: TmThickness.side),
+        ),
+        child: Icon(expenseCategoryIcon(category), color: p.primary, size: 21),
       ),
       title: Text(
         note == null || note.isEmpty ? l10n.expenseCategoryName(category) : note,
@@ -257,6 +266,7 @@ class _ExpenseTile extends StatelessWidget {
             onDelete: onDelete,
           ),
         ],
+      ),
       ),
     );
   }
