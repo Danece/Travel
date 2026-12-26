@@ -123,7 +123,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(trip?.name ?? l10n.tripPlanning),
+        title: Text(trip?.name ?? l10n.tripListTitle),
         // AppBar 只放一個共用「⋮」：編輯、分享、旅後總結、重新比對標記、（分隔線）刪除
         // （順序由 ActionMenuButton 固定；刪除進行中顯示轉圈並停用）
         actions: [

@@ -229,7 +229,7 @@ class TripNotFoundView extends StatelessWidget {
           Text(l10n.tripNotFound,
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 16),
-          OutlinedButton(onPressed: onBack, child: Text(l10n.tripPlanning)),
+          OutlinedButton(onPressed: onBack, child: Text(l10n.tripListTitle)),
         ],
       ),
     );

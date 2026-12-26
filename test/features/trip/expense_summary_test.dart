@@ -180,45 +180,4 @@ void main() {
     ], 'TWD');
     expect(m, {'s1': 0.3, 's2': 50.0});
   });
-
-  group('g. pickExpenseShortcutTrip', () {
-    final today = DateTime(2026, 12, 10, 9);
-
-    test('沒有進行中的旅程 → null', () {
-      expect(pickExpenseShortcutTrip(const [], today), isNull);
-      expect(
-          pickExpenseShortcutTrip([
-            _trip('planning'),
-            _trip('done', status: TripStatus.done),
-          ], today),
-          isNull);
-    });
-
-    test('多個進行中 → 起始日最接近今天者', () {
-      final r = pickExpenseShortcutTrip([
-        _trip('long-ago', status: TripStatus.ongoing, start: DateTime(2026, 11, 1)),
-        _trip('recent', status: TripStatus.ongoing, start: DateTime(2026, 12, 8)),
-        _trip('planning-today', start: DateTime(2026, 12, 10)), // 不是進行中
-      ], today);
-      expect(r?.id, 'recent');
-    });
-
-    test('距離相同（昨天開始 vs 明天開始）→ 取較晚開始者', () {
-      final r = pickExpenseShortcutTrip([
-        _trip('yesterday', status: TripStatus.ongoing, start: DateTime(2026, 12, 9)),
-        _trip('tomorrow', status: TripStatus.ongoing, start: DateTime(2026, 12, 11)),
-      ], today);
-      expect(r?.id, 'tomorrow');
-    });
-
-    test('起始日相同 → 取較新建立者', () {
-      final r = pickExpenseShortcutTrip([
-        _trip('old', status: TripStatus.ongoing,
-            start: DateTime(2026, 12, 9), created: DateTime(2026, 10, 1)),
-        _trip('new', status: TripStatus.ongoing,
-            start: DateTime(2026, 12, 9), created: DateTime(2026, 11, 1)),
-      ], today);
-      expect(r?.id, 'new');
-    });
-  });
 }

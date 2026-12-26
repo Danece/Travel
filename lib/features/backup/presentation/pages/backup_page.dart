@@ -127,6 +127,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       SnackBar(
         content: Text(backupErrorText(error, l10n, operation: operation)),
         duration: const Duration(seconds: 8),
+        // 帶按鈕的 SnackBar 在 Flutter 3.41 預設不自動消失，明確設定時間到就關閉
+        persist: false,
         action: SnackBarAction(label: l10n.gotIt, onPressed: () {}),
       ),
     );
@@ -193,6 +195,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         SnackBar(
           content: Text(msg),
           duration: const Duration(seconds: 6),
+          // 帶按鈕的 SnackBar 在 Flutter 3.41 預設不自動消失，明確設定時間到就關閉
+          persist: false,
           action: SnackBarAction(label: l10n.gotIt, onPressed: () {}),
         ),
       );

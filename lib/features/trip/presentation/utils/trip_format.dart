@@ -90,6 +90,25 @@ int tripTabCount(TripEntity trip, List<TripStopEntity> stops) {
   return maxStopDay + 1 > byDates ? maxStopDay + 1 : byDates;
 }
 
+/// 規劃卡片的倒數：距離出發還有幾天（今天出發 0、明天 1；
+/// 已過出發日為負數；開始日期未設定為 null）
+int? daysUntilDeparture(TripEntity trip, DateTime today) {
+  if (isUnsetDate(trip.startDate)) return null;
+  return _dateOnlyUtc(trip.startDate).difference(_dateOnlyUtc(today)).inDays;
+}
+
+/// 規劃準備度：有安排地點的天數 / 依日期計算的總天數
+/// （同一天多個地點只算一天；超出日期範圍的地點不計入）
+({int plannedDays, int totalDays}) tripReadiness(
+    TripEntity trip, List<TripStopEntity> stops) {
+  final total = tripDayCountFromDates(trip.startDate, trip.endDate);
+  final days = {
+    for (final s in stops)
+      if (s.dayIndex >= 0 && s.dayIndex < total) s.dayIndex,
+  };
+  return (plannedDays: days.length, totalDays: total);
+}
+
 /// 第 [dayIndex] 天（0 起算）的日期；開始日期未設定時為 null
 DateTime? tripDayDate(TripEntity trip, int dayIndex) {
   if (isUnsetDate(trip.startDate)) return null;

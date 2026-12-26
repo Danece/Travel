@@ -26,8 +26,34 @@ extension TripL10n on AppLocalizations {
   String get tripEmptyTitle =>
       isEn ? 'Plan your next trip' : '規劃你的下一趟旅程';
   String get tripEmptyDescription => isEn
-      ? 'Create a trip and arrange where to go each day.'
-      : '建立一趟旅程，安排每天要去的地方。';
+      ? 'Tap "New Trip" to create a trip and arrange where to go each day.'
+      : '點右下「新增旅程」，安排每天要去的地方。';
+  // 分頁：旅程規劃（規劃中）/ 旅程紀錄（進行中、已完成）
+  String get tripListTitle => isEn ? 'Trips' : '旅程';
+  String get tripTabPlanning => isEn ? 'Planning' : '旅程規劃';
+  String get tripTabRecords => isEn ? 'Records' : '旅程紀錄';
+  String get tripRecordsEmptyTitle =>
+      isEn ? 'No trip records yet' : '還沒有旅程紀錄';
+  String get tripRecordsEmptyDescription => isEn
+      ? 'Trips appear here once they are ongoing or done.'
+      : '旅程狀態改為進行中或已完成後，會出現在這裡。';
+  // 規劃卡片：倒數與準備度
+  String tripCountdown(int? days) => switch (days) {
+        null => isEn ? 'Date not set' : '尚未設定日期',
+        0 => isEn ? 'Departs today' : '今天出發',
+        1 => isEn ? 'Departs tomorrow' : '明天出發',
+        final n when n > 1 => isEn ? '$n days to go' : '還有 $n 天出發',
+        final n => isEn
+            ? 'Departure date passed ${-n} days ago'
+            : '已過出發日 ${-n} 天',
+      };
+  String tripReadinessLabel(int planned, int total) =>
+      isEn ? '$planned/$total days planned' : '已安排 $planned/$total 天';
+  // 旅程紀錄卡片：到達進度
+  String tripArrivedCount(int arrived, int total) => isEn
+      ? '$arrived/$total stops reached'
+      : '已到達 $arrived/$total 個地點';
+  String get tripBackHome => isEn ? 'Back to home' : '回到首頁';
   String get tripDelete => isEn ? 'Delete Trip' : '刪除旅程';
   String tripDeleteConfirm(String name) => isEn
       ? 'Delete trip "$name"? Only this trip\'s plans and expenses will be deleted. No markers will be deleted.'
@@ -122,18 +148,6 @@ extension TripL10n on AppLocalizations {
 
   // ── 記帳 ────────────────────────────────────────────────────────────────
   String get expenseAdd => isEn ? 'Add expense' : '記一筆';
-  String expenseShortcut(String tripName) =>
-      isEn ? 'Add expense · $tripName' : '記一筆 · $tripName';
-  // 首頁「記一筆」選行程
-  String expenseShortcutChoose(int count) => isEn
-      ? 'Add expense · choose from $count ongoing trips'
-      : '記一筆 · 選擇行程（$count 個進行中）';
-  String get expenseNoOngoingTrip =>
-      isEn ? 'No trip is currently ongoing' : '目前沒有進行中的行程';
-  String get expenseGoToTrips => isEn ? 'Trips' : '前往旅程清單';
-  String get expensePickTripTitle => isEn ? 'Choose a trip' : '選擇行程';
-  String get expensePickTripSuggested => isEn ? 'Suggested' : '建議';
-  String get expenseSwitchTrip => isEn ? 'Switch trip' : '切換行程';
   String tripDayProgress(int day, int total) => isEn
       ? (day <= 0
           ? 'Not started · $total days'
@@ -368,8 +382,9 @@ extension TripL10n on AppLocalizations {
       ? 'Detected country: $country (for reference only, not saved)'
       : '偵測到的國家：$country（僅供參考，不會寫入）';
   String get stopStatusReadOnly => isEn
-      ? 'Change the status from the status label in the stop list'
-      : '可在地點列表點狀態標籤變更';
+      // 狀態改由地點列的「⋮」→「變更狀態」，狀態標籤只顯示
+      ? 'To change the status, tap ⋮ on the stop in the list → Change status'
+      : '要變更狀態，請在地點列表點該地點的「⋮」→「變更狀態」';
   String get stopDelete => isEn ? 'Delete Stop' : '刪除地點';
   String get stopDeleteConfirm => isEn
       ? 'Delete this stop? No markers will be deleted.'

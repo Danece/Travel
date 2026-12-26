@@ -24,6 +24,8 @@ void showArrivalSnackBar(
         content: Text(l10n.arrivalAutoMarked(
                 match.stop.name, match.distanceMeters.round()) +
             (match.tripStarted ? l10n.arrivalTripStarted(match.trip.name) : '')),
+        // 帶按鈕的 SnackBar 在 Flutter 3.41 預設不自動消失，明確設定時間到就關閉
+        persist: false,
         action: SnackBarAction(
           label: l10n.arrivalUndo,
           onPressed: () async {

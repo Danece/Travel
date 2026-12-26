@@ -119,6 +119,8 @@ class ExcelPage extends ConsumerWidget {
         SnackBar(
           content: Text(l10n.savedTo(savedPath)),
           duration: const Duration(seconds: 5),
+          // 帶按鈕的 SnackBar 在 Flutter 3.41 預設不自動消失，明確設定時間到就關閉
+          persist: false,
           action: SnackBarAction(
             label: l10n.gotIt,
             onPressed: () {},

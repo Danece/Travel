@@ -8,12 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:travel_mark/features/trip/domain/entities/trip_expense_entity.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_detail_page.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_form_page.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_list_page.dart';
 import 'package:travel_mark/features/trip/presentation/providers/trip_provider.dart';
 import 'package:travel_mark/features/trip/presentation/utils/trip_format.dart';
+import 'package:travel_mark/features/trip/presentation/widgets/trip_widgets.dart';
 
 import 'support/fake_trip_repository.dart';
 
@@ -108,13 +110,15 @@ void main() {
   // ══════════════════════════════════════════════════════════════════════════
 
   group('TripListPage', () {
-    testWidgets('空白狀態：標題、說明、新增按鈕可前往新增頁', (tester) async {
+    testWidgets('空白狀態：只顯示說明，「新增旅程」只有右下一個按鈕', (tester) async {
       final router = await pumpApp(tester, '/trips');
 
       expect(find.text('規劃你的下一趟旅程'), findsOneWidget);
-      expect(find.text('建立一趟旅程，安排每天要去的地方。'), findsOneWidget);
+      expect(find.text('點右下「新增旅程」，安排每天要去的地方。'), findsOneWidget);
+      expect(find.byType(ElevatedButton), findsNothing, reason: '空白狀態不放按鈕');
+      expect(find.text('新增旅程'), findsOneWidget, reason: '只有一個新增入口');
 
-      await tester.tap(find.widgetWithText(ElevatedButton, '新增旅程'));
+      await tester.tap(find.byKey(const ValueKey('trip-new-fab')));
       await tester.pumpAndSettle();
       expect(find.byType(TripFormPage), findsOneWidget);
       expect(find.widgetWithText(TextFormField, '旅程名稱'), findsOneWidget);
@@ -123,25 +127,33 @@ void main() {
       expect(find.byType(TripListPage), findsOneWidget);
     });
 
-    testWidgets('卡片顯示名稱、日期、國家、狀態、地點數量，並依開始日期新到舊',
+    testWidgets('旅程紀錄卡片：名稱、日期、國家、狀態進度、到達數、總花費，並依開始日期新到舊',
         (tester) async {
       repo.trips['old'] = testTrip('old',
           name: '舊旅程', start: DateTime(2025, 5, 1), end: DateTime(2025, 5, 2),
           status: TripStatus.done);
       repo.trips['new'] = testTrip('new',
           name: '新旅程', status: TripStatus.ongoing);
-      repo.stops['s1'] = testStop('s1', 'new', 0);
+      repo.stops['s1'] = testStop('s1', 'new', 0, status: StopStatus.arrived);
       repo.stops['s2'] = testStop('s2', 'new', 1);
+      repo.expenses['e1'] = TripExpenseEntity(id: 'e1', tripId: 'new',
+          amount: 1200, category: 'food', spentAt: DateTime(2026, 12, 1, 12));
 
       await pumpApp(tester, '/trips');
 
+      String text(String key) =>
+          tester.widget<Text>(find.byKey(ValueKey(key))).data!;
       expect(find.text('新旅程'), findsOneWidget);
       expect(find.text('2026/12/01 – 2026/12/03'), findsOneWidget);
       expect(find.textContaining('日本'), findsNWidgets(2));
-      expect(find.text('進行中'), findsOneWidget);
-      expect(find.text('已完成'), findsOneWidget);
-      expect(find.text('2 個地點'), findsOneWidget);
-      expect(find.text('0 個地點'), findsOneWidget);
+      expect(find.byType(TripStatusBar), findsNothing, reason: '不再使用左側色條');
+      expect(text('trip-record-headline-new'), startsWith('進行中 · '));
+      expect(text('trip-record-headline-old'), '已完成',
+          reason: '沒有地點時無法計算達成率，只顯示狀態');
+      expect(text('trip-record-arrived-new'), '已到達 1/2 個地點');
+      expect(text('trip-record-arrived-old'), '尚未安排地點');
+      expect(text('trip-record-spent-new'), '總花費 ¥1,200');
+      expect(text('trip-record-spent-old'), '總花費 ¥0');
 
       final newY = tester.getTopLeft(find.text('新旅程')).dy;
       final oldY = tester.getTopLeft(find.text('舊旅程')).dy;

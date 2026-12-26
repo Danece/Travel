@@ -321,7 +321,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('delete-confirm-dialog')), findsNothing);
       expect(repo.deleteCalls, 0);
-      expect(find.text('東京'), findsOneWidget);
+      // UX 批次 C：左右滑動改為切換「旅程規劃 / 旅程紀錄」分頁；旅程仍在
+      expect(repo.trips.containsKey('t'), isTrue);
     });
   });
 }

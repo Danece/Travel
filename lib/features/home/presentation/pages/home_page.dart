@@ -10,7 +10,6 @@ import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../trip/presentation/trip_l10n.dart';
-import '../../../trip/presentation/widgets/home_expense_shortcut.dart';
 import '../../../trip/presentation/widgets/trip_status_prompt.dart';
 import '../startup_dialog_queue.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
@@ -456,15 +455,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                // 旅程規劃：獨立一列，不擠壓上方三個按鈕的文字
+                // 旅程（規劃與紀錄）：獨立一列，不擠壓上方三個按鈕的文字
                 _QuickActionButton(
                   icon: Icons.luggage_outlined,
-                  label: l10n.tripPlanning,
+                  label: l10n.tripListTitle,
                   onTap: () => context.push('/trips'),
                 ),
-                // 「記一筆」捷徑：依進行中旅程數量直接記帳、先選行程或提示前往旅程清單
-                // （旅程讀取中或失敗時不佔空間）
-                const HomeExpenseShortcut(),
 
                 const SizedBox(height: 28),
 
