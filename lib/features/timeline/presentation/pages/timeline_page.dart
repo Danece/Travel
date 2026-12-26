@@ -13,6 +13,7 @@ import '../../../marker/presentation/pages/marker_detail_page.dart';
 import '../../../marker/presentation/widgets/share_bottom_sheet.dart';
 import '../../domain/entities/timeline_group_entity.dart';
 import '../providers/timeline_provider.dart';
+import '../../../../core/widgets/loading/page_skeletons.dart';
 
 // ── 時間軸項目型別（sealed class）────────────────────────────────────────────────
 //
@@ -71,7 +72,7 @@ class TimelinePage extends ConsumerWidget {
 
     return Scaffold(
       body: groupsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const TimelineSkeleton(),
         error: (e, _) => Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

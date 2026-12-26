@@ -22,6 +22,7 @@ import '../../domain/entities/marker_category.dart';
 import '../providers/marker_provider.dart';
 import '../models/map_picker_result.dart';
 import 'map_picker_page.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 
 const int _kMaxPhotos = 10;
@@ -385,7 +386,7 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
               child: SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AppSpinner(strokeWidth: 2),
               ),
             )
           else
@@ -660,10 +661,7 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
+                        child: AppSpinner(strokeWidth: 2),
                       )
                     : const Icon(Icons.save_outlined),
                 label: Text(_isSubmitting ? l10n.saving : l10n.saveMarker),
@@ -730,7 +728,7 @@ class _WeatherSection extends StatelessWidget {
             SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: AppSpinner(strokeWidth: 2),
             ),
             SizedBox(width: 10),
             Text('取得天氣中…', style: TextStyle(color: Colors.grey)),

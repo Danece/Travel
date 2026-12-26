@@ -15,6 +15,7 @@ import '../../domain/services/trip_money.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // 記帳表單（底部彈窗）
@@ -386,7 +387,7 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: AppSpinner(strokeWidth: 2))
                     : const Icon(Icons.check),
                 label: Text(l10n.expenseSave),
                 style: FilledButton.styleFrom(

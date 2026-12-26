@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import 'loading/app_loading.dart';
 
 // ── 共用「⋮」選單 ─────────────────────────────────────────────────────────────
 //
@@ -102,7 +103,7 @@ class ActionMenuButton extends StatelessWidget {
           ? const SizedBox(
               width: 20,
               height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2))
+              child: AppSpinner(strokeWidth: 2))
           : const Icon(Icons.more_vert),
       onSelected: (id) => byId[id]?.call(),
       itemBuilder: (_) => [

@@ -24,6 +24,7 @@ import '../providers/marker_provider.dart';
 import '../models/map_picker_result.dart';
 import '../widgets/share_bottom_sheet.dart';
 import 'map_picker_page.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 const int _kMaxPhotos = 10;
 
@@ -728,7 +729,7 @@ class _AddPhotoBar extends StatelessWidget {
             ? const SizedBox(
                 width: 16,
                 height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AppSpinner(strokeWidth: 2),
               )
             : const Icon(Icons.add_photo_alternate_outlined),
         label: Text(
@@ -924,7 +925,7 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
               child: SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AppSpinner(strokeWidth: 2),
               ),
             )
           else
@@ -1141,8 +1142,7 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
+                        child: AppSpinner(strokeWidth: 2),
                       )
                     : const Icon(Icons.save_outlined),
                 label: Text(

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../domain/entities/import_result.dart';
 import '../providers/excel_provider.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 class ExcelPage extends ConsumerWidget {
   const ExcelPage({super.key});
@@ -37,8 +38,7 @@ class ExcelPage extends ConsumerWidget {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                      child: AppSpinner(strokeWidth: 2),
                     )
                   : const Icon(Icons.upload_file_outlined),
               label: Text(isLoading ? l10n.processing : l10n.exportButton),
@@ -60,7 +60,7 @@ class ExcelPage extends ConsumerWidget {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AppSpinner(strokeWidth: 2),
                     )
                   : const Icon(Icons.download_outlined),
               label: Text(isLoading ? l10n.processing : l10n.importButton),

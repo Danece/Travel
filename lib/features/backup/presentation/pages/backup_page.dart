@@ -5,7 +5,10 @@ import '../../domain/entities/restore_entities.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../../../core/services/network_type_service.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
+import '../../../../core/widgets/loading/progress_dialog.dart';
 import '../../domain/backup_guards.dart';
+import '../../domain/backup_progress.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../providers/backup_provider.dart';
 import '../utils/backup_error_text.dart';
@@ -71,19 +74,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               onPressed: _isOperating || backupAsync.isLoading
                   ? null
                   : _handleBackup,
-              icon: _isOperating
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.cloud_upload_outlined),
+              // 進度改由對話框顯示；按鈕外型沿用主題的厚度主按鈕
+              icon: const Icon(Icons.cloud_upload_outlined),
               label: Text(_isOperating ? l10n.backingUp : l10n.backupNow),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
               ),
             ),
 
@@ -97,7 +92,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               loading: () => const Center(
                 child: Padding(
                   padding: EdgeInsets.all(32),
-                  child: CircularProgressIndicator(),
+                  child: AppSpinner(),
                 ),
               ),
               // 只有「載入清單」失敗會進到這裡；備份、還原、刪除失敗改用 SnackBar
@@ -176,10 +171,52 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
     setState(() => _isOperating = true);
 
-    final (:entity, :error) = await notifier.createBackup();
+    // 進度對話框：打包 → 上傳 → 驗證；打包與上傳期間可取消
+    final cancelToken = BackupCancelToken();
+    final progress = ValueNotifier(const OperationProgress(step: 0));
+    final navigator = Navigator.of(context, rootNavigator: true);
+    var dialogOpen = true;
+    final dialogDone = showOperationProgressDialog(
+      context,
+      title: l10n.backupProgressTitle,
+      subtitle: l10n.progressKeepAppOpen,
+      steps: [l10n.backupStepPack, l10n.backupStepUpload, l10n.backupStepVerify],
+      progress: progress,
+      cancelLabel: l10n.cancelBackup,
+      cancellingLabel: l10n.cancelling,
+      onCancel: () {
+        cancelToken.cancel();
+        progress.value = progress.value.copyWith(cancelling: true);
+      },
+    ).whenComplete(() => dialogOpen = false);
+
+    final (:entity, :error) = await notifier.createBackup(
+      cancelToken: cancelToken,
+      onProgress: (p) {
+        progress.value = OperationProgress(
+          step: p.step.index,
+          detail: backupStepDetail(p, l10n),
+          overall: p.overall,
+          cancellable: p.cancellable,
+          cancelling: cancelToken.isCancelled,
+        );
+      },
+    );
+
+    if (dialogOpen) navigator.pop();
+    await dialogDone;
+    progress.dispose();
 
     if (!mounted) return;
     setState(() => _isOperating = false);
+
+    // 使用者取消：不是錯誤，提示資料未受影響
+    if (error is BackupCancelledException) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.backupCancelled)),
+      );
+      return;
+    }
 
     // 失敗：以 SnackBar 顯示友善文案（清單維持 Drive 上的備份，不把錯誤當成一筆紀錄）
     if (error != null) {
@@ -224,12 +261,46 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final l10n = AppLocalizations.of(context);
     final notifier = ref.read(backupNotifierProvider.notifier);
 
-    // 1–3. 下載、解壓、驗證（不動資料）；失敗時以 SnackBar 顯示，清單維持原樣
+    final restoreSteps = [
+      l10n.restoreStepDownload,
+      l10n.restoreStepConfirm,
+      l10n.restoreStepApply,
+    ];
+
+    // 1–3. 下載、解壓、驗證（不動資料）；失敗時以 SnackBar 顯示，清單維持原樣。
+    // 這一段可以取消：對話框立刻關閉，下載結束後清掉暫存，正式資料完全不動。
     setState(() => _isOperating = true);
+    var cancelled = false;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final prepareProgress = ValueNotifier(const OperationProgress(step: 0));
+    var prepareDialogOpen = true;
+    final prepareDialog = showOperationProgressDialog(
+      context,
+      title: l10n.restoreProgressTitle,
+      subtitle: l10n.progressKeepAppOpen,
+      steps: restoreSteps,
+      progress: prepareProgress,
+      cancelLabel: l10n.cancelRestore,
+      onCancel: () {
+        cancelled = true;
+        navigator.pop();
+      },
+    ).whenComplete(() => prepareDialogOpen = false);
+
     final (:prepared, error: prepareError) =
         await notifier.prepareRestore(item.id);
-    if (!mounted) {
+    if (prepareDialogOpen) navigator.pop();
+    await prepareDialog;
+    prepareProgress.dispose();
+
+    if (!mounted || cancelled) {
       if (prepared != null) await notifier.cancelRestore(prepared);
+      if (mounted) {
+        setState(() => _isOperating = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.restoreCancelled)),
+        );
+      }
       return;
     }
     setState(() => _isOperating = false);
@@ -246,9 +317,20 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       return;
     }
 
-    // 5–10. 套用還原
+    // 5–10. 套用還原：替換資料庫是不可分割的動作，這段不提供取消
     setState(() => _isOperating = true);
+    final applyProgress = ValueNotifier(const OperationProgress(step: 2));
+    final applyDialog = showOperationProgressDialog(
+      context,
+      title: l10n.restoreProgressTitle,
+      subtitle: l10n.progressKeepAppOpen,
+      steps: restoreSteps,
+      progress: applyProgress,
+    );
     final (:result, error: applyError) = await notifier.applyRestore(prepared);
+    navigator.pop();
+    await applyDialog;
+    applyProgress.dispose();
 
     if (!mounted) return;
     setState(() => _isOperating = false);
@@ -466,7 +548,7 @@ class _AccountCard extends StatelessWidget {
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: AppSpinner(strokeWidth: 2))
                 : const Icon(Icons.login),
             label: Text(l10n.signInGoogle),
           ),
@@ -812,4 +894,17 @@ class _SectionLabel extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 備份進度對話框中「進行中步驟」的補充文字：
+/// 打包顯示照片張數、上傳顯示已上傳大小（MB），驗證不顯示
+@visibleForTesting
+String? backupStepDetail(BackupProgress p, AppLocalizations l10n) {
+  if (p.total <= 0) return null;
+  String mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
+  return switch (p.step) {
+    BackupStep.pack => l10n.backupStepPhotos(p.done, p.total),
+    BackupStep.upload => '${mb(p.done)} / ${mb(p.total)} MB',
+    BackupStep.verify => null,
+  };
 }

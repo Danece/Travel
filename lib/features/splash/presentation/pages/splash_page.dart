@@ -1,8 +1,27 @@
-import 'dart:math' show pi;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/theme/app_tokens.dart';
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 載入畫面（App 內，接在原生啟動畫面之後）
+// ══════════════════════════════════════════════════════════════════════════════
+//
+// 深青綠斜向漸層底＋淡白裝飾圓；中央是米色圓角底上的印章 Logo，
+// 外圍一圈慢轉虛線環＋一段金色弧線；下方「旅途」、TRAVELMARK、
+// 金色細進度條與「正在整理你的足跡…」，底部顯示版本。
+//
+// 進場：Logo → 名稱 → 英文副標 → 進度條與文字依序浮現（一次編排好的進場，
+// 不是各自零散的小動畫）。總長約 2.6 秒後進入首頁。
+// 系統開啟「減少動態效果」：直接顯示終態（不轉、不浮動、不錯開），1.2 秒後進入首頁。
+
+/// 進入首頁前停留的時間
+const Duration kSplashDuration = Duration(milliseconds: 2600);
+const Duration kSplashDurationReducedMotion = Duration(milliseconds: 1200);
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
@@ -11,384 +30,360 @@ class SplashPage extends StatefulWidget {
   State<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage>
-    with TickerProviderStateMixin {
-  // 單一主控制器，總時長 2600ms
-  late final AnimationController _ctrl;
+class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
+  /// 進場編排（一次）＋進度條
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: kSplashDuration,
+  );
 
-  // ── icon 動畫 ──────────────────────────────────────────────────────────────
-  late final Animation<double> _iconOpacity;
-  late final Animation<double> _iconScale;
-  late final Animation<double> _ringRotate; // 外環旋轉
-
-  // ── 文字動畫 ────────────────────────────────────────────────────────────────
-  late final Animation<double> _titleOpacity;
-  late final Animation<Offset> _titleSlide;
-  late final Animation<double> _subtitleOpacity;
-
-  // ── 退場 ────────────────────────────────────────────────────────────────────
-  late final Animation<double> _exitOpacity;
+  /// 環的持續旋轉與 Logo 浮動（循環）
+  late final AnimationController _loop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
 
   String _versionText = '';
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
-
     PackageInfo.fromPlatform().then((info) {
       if (mounted) setState(() => _versionText = 'v${info.version}');
-    });
+    }).catchError((_) {});
+  }
 
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3600),
-    );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      // 直接顯示終態
+      _intro.value = 1;
+      Future.delayed(kSplashDurationReducedMotion, _goHome);
+    } else {
+      // 等第一幀畫完才開始，動畫從使用者看到畫面的瞬間起算
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _loop.repeat();
+        _intro.forward().whenComplete(_goHome);
+      });
+    }
+  }
 
-    // icon 從 0.2 縮放到 1.1 再彈回 1.0（帶 bounce）
-    _iconScale = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: 0.2, end: 1.12)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 75,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 1.12, end: 0.94)
-            .chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 12,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 0.94, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 13,
-      ),
-    ]).animate(CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.0, 0.36),
-    ));
-
-    _iconOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.0, 0.02, curve: Curves.easeIn),
-      ),
-    );
-
-    // 外裝飾環緩慢旋轉一整圈
-    _ringRotate = Tween<double>(begin: 0.0, end: 2 * pi).animate(
-      CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.0, 0.85, curve: Curves.easeInOut),
-      ),
-    );
-
-    // 標題：向上滑入 + 淡入
-    _titleSlide = Tween<Offset>(
-      begin: const Offset(0, 0.4),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.18, 0.42, curve: Curves.easeOutCubic),
-    ));
-
-    _titleOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.18, 0.40, curve: Curves.easeIn),
-      ),
-    );
-
-    // 副標題淡入
-    _subtitleOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.32, 0.52, curve: Curves.easeIn),
-      ),
-    );
-
-    // 退場淡出
-    _exitOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.88, 1.0, curve: Curves.easeIn),
-      ),
-    );
-
-    _ctrl.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted) {
-        context.go('/');
-      }
-    });
-
-    // 等第一幀繪製完畢才啟動，確保動畫從使用者看到畫面的瞬間開始
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _ctrl.forward();
-    });
+  void _goHome() {
+    if (mounted) context.go('/');
   }
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _intro.dispose();
+    _loop.dispose();
     super.dispose();
+  }
+
+  /// 進場區間 [start, end]（佔總長的比例）的淡入＋上移
+  Widget _reveal(double start, double end, Widget child) {
+    final curve = CurvedAnimation(
+      parent: _intro,
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
+    );
+    return AnimatedBuilder(
+      animation: curve,
+      child: child,
+      builder: (_, child) => Opacity(
+        opacity: curve.value,
+        child: Transform.translate(
+          offset: Offset(0, 12 * (1 - curve.value)),
+          child: child,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _exitOpacity,
-      builder: (context, child) => Opacity(
-        opacity: _exitOpacity.value,
-        child: child,
-      ),
-      child: Scaffold(
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              stops: [0.0, 0.55, 1.0],
-              colors: [
-                Color(0xFF00897B), // teal 600
-                Color(0xFF00695C), // teal 700
-                Color(0xFF004D40), // teal 900
-              ],
-            ),
-          ),
-          child: Stack(
-            children: [
-              // ── 裝飾圓點 ────────────────────────────────────────────────────
-              Positioned(
-                top: -60,
-                right: -60,
-                child: _DecorCircle(size: 220, opacity: 0.08),
-              ),
-              Positioned(
-                bottom: -80,
-                left: -80,
-                child: _DecorCircle(size: 300, opacity: 0.06),
-              ),
-              Positioned(
-                top: MediaQuery.of(context).size.height * 0.72,
-                right: 40,
-                child: _DecorCircle(size: 80, opacity: 0.10),
-              ),
+    final l10n = AppLocalizations.of(context);
+    final size = MediaQuery.sizeOf(context);
 
-              // ── 主體 ─────────────────────────────────────────────────────
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // icon 容器
-                    AnimatedBuilder(
-                      animation: _ctrl,
-                      builder: (_, __) => Opacity(
-                        opacity: _iconOpacity.value,
-                        child: Transform.scale(
-                          scale: _iconScale.value,
-                          child: _SplashIcon(rotation: _ringRotate.value),
+    return Scaffold(
+      key: const Key('splash'),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          // 160° 斜向：#0A8C7C → #00473F
+          gradient: LinearGradient(
+            begin: Alignment(-0.34, -1),
+            end: Alignment(0.34, 1),
+            colors: [TmColors.primaryBright, TmColors.primaryDark],
+          ),
+        ),
+        child: Stack(
+          children: [
+            // ── 淡白裝飾圓 ────────────────────────────────────────────────
+            Positioned(
+              top: -60,
+              right: -30,
+              child: _DecorCircle(size: 140),
+            ),
+            Positioned(
+              bottom: -86,
+              left: -70,
+              child: _DecorCircle(size: 200),
+            ),
+            Positioned(
+              top: size.height * 0.75,
+              right: 24,
+              child: _DecorCircle(size: 72),
+            ),
+
+            // ── 主體 ─────────────────────────────────────────────────────
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _reveal(0.0, 0.22, _LogoBadge(loop: _loop)),
+                  const SizedBox(height: 26),
+                  _reveal(
+                    0.12,
+                    0.34,
+                    const Padding(
+                      // letterSpacing 會在最後一字後多留空白，左側補回讓視覺置中
+                      padding: EdgeInsets.only(left: 10),
+                      child: Text(
+                        kAppName,
+                        style: TextStyle(
+                          fontSize: 36,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                          letterSpacing: 10,
+                          fontFamilyFallback: kSerifFontFallback,
                         ),
                       ),
                     ),
-
-                    const SizedBox(height: 36),
-
-                    // APP 名稱
-                    SlideTransition(
-                      position: _titleSlide,
-                      child: FadeTransition(
-                        opacity: _titleOpacity,
-                        child: const _AppTitle(),
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    // 副標題
-                    FadeTransition(
-                      opacity: _subtitleOpacity,
-                      child: const _AppSubtitle(),
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── 底部版本文字 ─────────────────────────────────────────────
-              FadeTransition(
-                opacity: _subtitleOpacity,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 36),
-                    child: Text(
-                      _versionText,
-                      style: const TextStyle(
-                        color: Colors.white30,
-                        fontSize: 12,
-                        letterSpacing: 1.5,
+                  ),
+                  const SizedBox(height: 6),
+                  _reveal(
+                    0.2,
+                    0.42,
+                    Text(
+                      kAppNameLatin,
+                      style: TextStyle(
+                        fontSize: 13,
+                        letterSpacing: 4,
+                        color: Colors.white.withValues(alpha: 0.8),
                       ),
                     ),
                   ),
+                  const SizedBox(height: 44),
+                  _reveal(
+                    0.28,
+                    0.5,
+                    _GoldProgressBar(progress: _intro),
+                  ),
+                  const SizedBox(height: 12),
+                  _reveal(
+                    0.32,
+                    0.54,
+                    Text(
+                      l10n.splashLoadingText,
+                      style: TextStyle(
+                        fontSize: 13,
+                        letterSpacing: 3,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // ── 底部版本 ─────────────────────────────────────────────────
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 32 + MediaQuery.paddingOf(context).bottom,
+              child: _reveal(
+                0.4,
+                0.6,
+                Text(
+                  _versionText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    letterSpacing: 1.5,
+                    color: Colors.white.withValues(alpha: 0.55),
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-// ── 圖示元件 ──────────────────────────────────────────────────────────────────
+// ── Logo：米色圓角底＋印章，外圍虛線環與金色弧線 ─────────────────────────────
 
-class _SplashIcon extends StatelessWidget {
-  const _SplashIcon({required this.rotation});
-  final double rotation;
+class _LogoBadge extends StatelessWidget {
+  const _LogoBadge({required this.loop});
+  final Animation<double> loop;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 120,
-      height: 120,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // 外環（旋轉虛線裝飾）
-          Transform.rotate(
-            angle: rotation,
-            child: CustomPaint(
-              size: const Size(120, 120),
-              painter: _DashedCirclePainter(),
-            ),
-          ),
-          // 主圓形容器
-          Container(
-            width: 92,
-            height: 92,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.15),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.4),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+      width: 150,
+      height: 150,
+      child: AnimatedBuilder(
+        animation: loop,
+        builder: (context, child) {
+          final t = loop.value;
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              // 慢轉虛線環（約 8 秒一圈）：每個循環剛好轉 11 個虛線間距，
+              // 循環接回起點時看不出跳動
+              Transform.rotate(
+                angle: 2 * math.pi * t * 11 / 38,
+                child: const CustomPaint(
+                  size: Size.square(150),
+                  painter: _DashedRingPainter(),
                 ),
-              ],
-            ),
-            child: const Icon(
-              Icons.travel_explore_rounded,
-              size: 50,
-              color: Colors.white,
+              ),
+              // 金色弧線（2.4 秒一圈）
+              Transform.rotate(
+                angle: 2 * math.pi * t,
+                child: const CustomPaint(
+                  size: Size.square(130),
+                  painter: _ArcRingPainter(),
+                ),
+              ),
+              // Logo 上下浮動 ±8dp
+              Transform.translate(
+                offset: Offset(0, -8 * math.sin(math.pi * t)),
+                child: child,
+              ),
+            ],
+          );
+        },
+        child: Container(
+          width: 92,
+          height: 92,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(25),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [TmColors.paper, Color(0xFFEFE5CC)],
             ),
           ),
-        ],
+          child: Image.asset(kLogoStampAsset, excludeFromSemantics: true),
+        ),
       ),
     );
   }
 }
 
-// ── 虛線外環 Painter ──────────────────────────────────────────────────────────
+class _DashedRingPainter extends CustomPainter {
+  const _DashedRingPainter();
 
-class _DashedCirclePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(3);
     final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.35)
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke;
-
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 2;
-    const dashCount = 20;
-    const dashAngle = 2 * pi / dashCount;
-    const gapRatio = 0.4;
-
-    for (int i = 0; i < dashCount; i++) {
-      final startAngle = i * dashAngle;
-      final sweepAngle = dashAngle * (1 - gapRatio);
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        startAngle,
-        sweepAngle,
-        false,
-        paint,
-      );
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: 0.5);
+    const dashes = 38;
+    const sweep = 2 * math.pi / dashes;
+    for (var i = 0; i < dashes; i++) {
+      canvas.drawArc(rect, i * sweep, sweep * 0.25, false, paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_DashedRingPainter old) => false;
 }
 
-// ── APP 標題 ──────────────────────────────────────────────────────────────────
-
-class _AppTitle extends StatelessWidget {
-  const _AppTitle();
+class _ArcRingPainter extends CustomPainter {
+  const _ArcRingPainter();
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        ShaderMask(
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [Colors.white, Color(0xFFB2DFDB)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ).createShader(bounds),
-          child: const Text(
-            'Travel Mark',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 38,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 3.0,
-              height: 1.1,
-            ),
-          ),
-        ),
-      ],
-    );
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(2.5);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, 0, 2 * math.pi, false,
+        paint..color = Colors.white.withValues(alpha: 0.18));
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 0.42, false,
+        paint..color = const Color(0xFFF5A623));
   }
-}
-
-// ── 副標題 ────────────────────────────────────────────────────────────────────
-
-class _AppSubtitle extends StatelessWidget {
-  const _AppSubtitle();
 
   @override
-  Widget build(BuildContext context) {
-    return const Text(
-      '記錄每一段旅程',
-      style: TextStyle(
-        color: Colors.white60,
-        fontSize: 14,
-        letterSpacing: 4.0,
-        fontWeight: FontWeight.w300,
-      ),
-    );
-  }
+  bool shouldRepaint(_ArcRingPainter old) => false;
 }
 
-// ── 裝飾圓 ────────────────────────────────────────────────────────────────────
+// ── 金色細進度條：寬 180、高 10，填色隨進場時間增加 ────────────────────────────
 
-class _DecorCircle extends StatelessWidget {
-  const _DecorCircle({required this.size, required this.opacity});
-  final double size;
-  final double opacity;
+class _GoldProgressBar extends StatelessWidget {
+  const _GoldProgressBar({required this.progress});
+  final Animation<double> progress;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: size,
-      height: size,
+      width: 180,
+      height: 10,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: opacity),
+        color: Colors.white.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: 0.4), width: 1.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: AnimatedBuilder(
+          animation: progress,
+          builder: (_, __) => Align(
+            alignment: Alignment.centerLeft,
+            child: FractionallySizedBox(
+              // 5% 起跳，跟著進場推進到滿格
+              widthFactor:
+                  0.05 + 0.95 * Curves.easeInOut.transform(progress.value),
+              heightFactor: 1,
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFFFFD27A), Color(0xFFF5A623)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
+}
+
+class _DecorCircle extends StatelessWidget {
+  const _DecorCircle({required this.size});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withValues(alpha: 0.1),
+        ),
+      );
 }

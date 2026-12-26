@@ -34,6 +34,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' as http;
 
+import '../../domain/backup_progress.dart';
 import '../../domain/backup_upload_errors.dart';
 
 /// Drive 規定：除了最後一段，每段大小必須是 256 KiB 的倍數
@@ -91,11 +92,17 @@ class DriveResumableUploader {
 
   /// 上傳 [filePath]，中繼資料 [metadata] 原樣送出（檔名、資料夾等）。
   /// [fields] 必須包含 id 與 size，完成後用來驗證檔案大小。
+  ///
+  /// [onProgress]：每段送出後回報（已被 Drive 接收的位元組, 總長度）。
+  /// [isCancelled]：每段送出前檢查，回傳 true 時拋出 [BackupCancelledException]；
+  /// 續傳工作階段未完成時 Drive 不會建立檔案，所以中途取消不會留下半成品。
   Future<drive.File> upload({
     required String filePath,
     required drive.File metadata,
     required String fields,
     String contentType = 'application/zip',
+    void Function(int sent, int total)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     final file = File(filePath);
     final total = await file.length();
@@ -112,6 +119,8 @@ class DriveResumableUploader {
         metadataJson: jsonEncode(metadata.toJson()),
         fields: fields,
         contentType: contentType,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
       );
       final uploaded = await _runWithRetry(job);
       return await _verify(uploaded, total);
@@ -145,6 +154,8 @@ class DriveResumableUploader {
       debugPrint('[DriveUpload] 第 $attempt/$maxAttempts 次失敗，'
           '${wait.inSeconds} 秒後重試：$lastError');
       await _delay(wait);
+      // 等待重試期間使用者可能已取消
+      job.throwIfCancelled();
     }
   }
 
@@ -214,7 +225,17 @@ class _UploadJob {
     required this.metadataJson,
     required this.fields,
     required this.contentType,
+    this.onProgress,
+    this.isCancelled,
   });
+
+  final void Function(int sent, int total)? onProgress;
+  final bool Function()? isCancelled;
+
+  /// 使用者已取消：拋出 [BackupCancelledException]（不可重試，直接往外傳）
+  void throwIfCancelled() {
+    if (isCancelled?.call() ?? false) throw const BackupCancelledException();
+  }
 
   final DriveResumableUploader uploader;
   final RandomAccessFile raf;
@@ -250,6 +271,8 @@ class _UploadJob {
         if (status.done != null) return status.done!;
         throw const BackupUploadFailedException('Drive 回報的已接收位元組異常');
       }
+      // 每段送出前檢查取消；已送出的段落不會被中斷
+      throwIfCancelled();
       final end = math.min(offset + uploader.chunkSize, total);
       final bytes = await _read(offset, end - offset);
       final res = await uploader.send('PUT', _session!,
@@ -259,8 +282,12 @@ class _UploadJob {
           },
           body: bytes);
       final status = _interpret(res);
-      if (status.done != null) return status.done!;
+      if (status.done != null) {
+        onProgress?.call(total, total);
+        return status.done!;
+      }
       offset = status.offset;
+      onProgress?.call(offset, total);
     }
   }
 

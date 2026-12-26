@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:travel_mark/core/services/place_search_service.dart';
 import 'package:travel_mark/features/marker/presentation/pages/map_picker_page.dart';
 import 'package:travel_mark/features/marker/presentation/widgets/place_search_bar.dart';
+import 'package:travel_mark/core/widgets/loading/app_loading.dart';
 
 const _sample = '''
 {"places": [
@@ -331,7 +332,7 @@ void main() {
       final pending = Completer<List<PlaceSearchResult>>();
       await pump(tester, (_) => pending.future);
       await submit(tester, '淺草');
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppSpinner), findsOneWidget);
       pending.complete([_asakusa]);
       await tester.pumpAndSettle();
       expect(find.byType(ListTile), findsOneWidget);

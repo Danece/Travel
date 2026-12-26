@@ -39,7 +39,12 @@ class FakeUploadTarget implements BackupUploadTarget {
 
   @override
   Future<BackupFileEntity> upload(
-      String folderId, String zipPath, String fileName) async {
+    String folderId,
+    String zipPath,
+    String fileName, {
+    void Function(int sent, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
     if (failUpload) throw const SocketException('上傳中斷');
     uploadedNames.add(fileName);
     uploadedBytes.add(File(zipPath).readAsBytesSync());

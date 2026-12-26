@@ -20,6 +20,7 @@ import '../../../marker/presentation/providers/marker_provider.dart';
 import '../providers/home_provider.dart';
 import '../widgets/country_migration_dialog.dart';
 import '../widgets/home_stats_overview.dart';
+import '../../../../core/widgets/loading/page_skeletons.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // AppShell — 底部導覽列的持久容器
@@ -420,7 +421,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     return Scaffold(
       body: SafeArea(
         child: summaryAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const HomeSkeleton(),
           error: (e, _) => Center(child: Text('${l10n.loadFailed}：$e')),
           data: (summary) {
             final allMarkers = markersAsync.valueOrNull ?? [];

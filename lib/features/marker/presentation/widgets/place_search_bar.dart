@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/place_search_service.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // 地圖選點頁的地點搜尋欄
@@ -125,7 +126,7 @@ class _PlaceSearchBarState extends State<PlaceSearchBar> {
                         child: SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: AppSpinner(strokeWidth: 2),
                         ),
                       )
                     : value.text.isEmpty

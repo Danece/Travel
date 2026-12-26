@@ -17,6 +17,7 @@ import '../utils/trip_format.dart';
 import '../widgets/expense_sheet.dart';
 import '../widgets/stop_status_chip.dart';
 import '../widgets/trip_widgets.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TripSummaryPage：旅後總結（/trips/:id/summary）
@@ -448,7 +449,7 @@ class _UnplannedCard extends ConsumerWidget {
       title: l10n.summaryUnplanned,
       icon: Icons.explore_outlined,
       child: async.when(
-        loading: () => const LinearProgressIndicator(),
+        loading: () => const TopLoadingLine(height: 4),
         error: (e, _) => _EmptyText('${l10n.summaryLoadFailed}：$e'),
         data: (markers) => markers.isEmpty
             ? _EmptyText(l10n.summaryNoUnplanned,

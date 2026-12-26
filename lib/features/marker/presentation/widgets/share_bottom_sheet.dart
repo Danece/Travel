@@ -6,6 +6,7 @@ import 'package:screenshot/screenshot.dart';
 import '../../../../core/services/share_service.dart';
 import '../../../../core/widgets/share_card_widget.dart';
 import '../../domain/entities/marker_entity.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ── 旅遊卡片分享底部選單 ───────────────────────────────────────────────────────────
 
@@ -161,7 +162,7 @@ class _ShareBottomSheetState extends State<_ShareBottomSheet> {
                         ? const SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: AppSpinner(strokeWidth: 2),
                           )
                         : const Icon(Icons.download_outlined),
                     label: const Text('儲存到相簿'),

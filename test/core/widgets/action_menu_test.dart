@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:travel_mark/core/widgets/action_menu.dart';
 import 'package:travel_mark/core/widgets/delete_confirm_dialog.dart';
+import 'package:travel_mark/core/widgets/loading/app_loading.dart';
 
 /// 選單打開後，依畫面由上到下的項目 key（action-menu-xxx 的 xxx）
 List<String> menuOrder(WidgetTester tester) {
@@ -113,7 +114,7 @@ void main() {
             matching: find.byType(PopupMenuButton<String>)));
         expect(menu.enabled, isFalse, reason: k);
       }
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppSpinner), findsOneWidget);
     });
   });
 

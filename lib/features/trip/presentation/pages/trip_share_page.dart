@@ -18,6 +18,7 @@ import '../trip_l10n.dart';
 import '../utils/trip_share_text.dart';
 import '../widgets/trip_share_card.dart';
 import '../widgets/trip_widgets.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TripSharePage：旅程分享預覽（/trips/:id/share）
@@ -376,7 +377,7 @@ class _TripSharePageState extends ConsumerState<TripSharePage> {
                         const SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2)),
+                            child: AppSpinner(strokeWidth: 2)),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(

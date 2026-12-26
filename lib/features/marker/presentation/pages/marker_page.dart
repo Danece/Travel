@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
@@ -786,64 +786,29 @@ class _LoadingSkeleton extends StatelessWidget {
 class _SkeletonCard extends StatelessWidget {
   const _SkeletonCard();
 
+  // 骨架卡片：與標記卡片同版面（縮圖 60 + 三行文字），外框為厚度卡片
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainerHighest;
-    final highlight = Theme.of(context).colorScheme.surface;
-    return Shimmer.fromColors(
-      baseColor: base,
-      highlightColor: highlight,
-      child: Card(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      height: 14,
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                    Container(
-                      height: 12,
-                      width: 120,
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                    Container(
-                      height: 12,
-                      width: 80,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return const SkeletonCard(
+      margin: EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.all(12),
+      child: Row(
+        children: [
+          SkeletonBox(width: 60, height: 60),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SkeletonBox(width: double.infinity, height: 14, radius: 4),
+                SizedBox(height: 8),
+                SkeletonBox(width: 120, height: 12, radius: 4),
+                SizedBox(height: 8),
+                SkeletonBox(width: 80, height: 12, radius: 4),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

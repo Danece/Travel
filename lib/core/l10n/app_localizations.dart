@@ -281,6 +281,37 @@ class AppLocalizations {
   String get signInFirst => isEn ? 'Please sign in to Google to use backup features' : '請先登入 Google 帳號以使用備份功能';
   String get backupNow => isEn ? 'Backup Now' : '立即備份';
   String get backingUp => isEn ? 'Backing up...' : '備份中…';
+  // 載入畫面
+  String get splashLoadingText =>
+      isEn ? 'Gathering your footprints…' : '正在整理你的足跡…';
+  // 地圖載入標記
+  String get mapLoadingMarkers => isEn ? 'Loading markers…' : '正在載入標記…';
+  // 備份／還原進度對話框
+  String get backupProgressTitle =>
+      isEn ? 'Backing up your journeys' : '正在備份你的足跡';
+  String get restoreProgressTitle =>
+      isEn ? 'Restoring your journeys' : '正在還原你的足跡';
+  String get progressKeepAppOpen =>
+      isEn ? 'Please keep the app open' : '請勿關閉 App';
+  String get backupStepPack => isEn ? 'Pack data' : '打包資料';
+  String get backupStepUpload => isEn ? 'Upload to cloud' : '上傳到雲端';
+  String get backupStepVerify =>
+      isEn ? 'Verify & clean up' : '驗證並清理舊備份';
+  String backupStepPhotos(int done, int total) =>
+      isEn ? 'Photos $done / $total' : '照片 $done / $total';
+  String get restoreStepDownload =>
+      isEn ? 'Download & verify backup' : '下載並驗證備份';
+  String get restoreStepConfirm => isEn ? 'Confirm' : '確認還原內容';
+  String get restoreStepApply => isEn ? 'Apply restore' : '套用還原';
+  String get cancelBackup => isEn ? 'Cancel backup' : '取消備份';
+  String get cancelRestore => isEn ? 'Cancel restore' : '取消還原';
+  String get cancelling => isEn ? 'Cancelling…' : '正在取消…';
+  String get backupCancelled => isEn
+      ? 'Backup cancelled. Nothing was uploaded and your data is unchanged.'
+      : '已取消備份，沒有上傳任何檔案，本機資料不受影響';
+  String get restoreCancelled => isEn
+      ? 'Restore cancelled. Your data is unchanged.'
+      : '已取消還原，本機資料不受影響';
   String get backupHistory => isEn ? 'Backup History' : '備份歷史';
   String get noBackupRecords => isEn ? 'No backup records' : '尚無備份紀錄';
   String get createFirstBackup => isEn ? 'Tap "Backup Now" to create your first backup' : '點擊「立即備份」建立第一份備份';

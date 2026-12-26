@@ -15,6 +15,8 @@ import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/marker_detail_page.dart';
 import '../providers/map_provider.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
+import '../widgets/map_loading_card.dart';
 import '../widgets/map_marker_icons.dart';
 import '../widgets/marker_tap_ring.dart';
 
@@ -48,6 +50,11 @@ class _MapPageState extends ConsumerState<MapPage> {
 
   /// Google Map 目前顯示的 Marker 集合（以 entity.id 為 key，O(1) 更新）
   Map<String, Marker> _markerMap = {};
+
+  // 初次載入的圖示建立進度（地圖頂部「n / 總數」卡片）
+  bool _iconLoading = false;
+  int _iconsDone = 0;
+  int _iconsTotal = 0;
 
   // ── 資料快取 ───────────────────────────────────────────────────────────────
   List<MarkerEntity> _allMarkers = [];
@@ -194,6 +201,17 @@ class _MapPageState extends ConsumerState<MapPage> {
       return true;
     }).toList();
 
+    // 初次載入（地圖上還沒有標記）：每批建好就先放上地圖，並更新「n / 總數」；
+    // 之後的重新整理（篩選、資料變動）維持整批替換，不逐批閃動
+    final initial = _markerMap.isEmpty && filtered.isNotEmpty;
+    if (mounted) {
+      setState(() {
+        _iconLoading = initial;
+        _iconsDone = 0;
+        _iconsTotal = initial ? filtered.length : 0;
+      });
+    }
+
     // 分批建立，每批 20 個，避免大量並發 Canvas 操作
     const batchSize = 20;
     final markers = <Marker>[];
@@ -202,11 +220,18 @@ class _MapPageState extends ConsumerState<MapPage> {
       final batch =
           filtered.sublist(i, min(i + batchSize, filtered.length));
       markers.addAll(await Future.wait(batch.map(_buildSingleMarker)));
+      if (initial && mounted && token == _refreshToken) {
+        setState(() {
+          _iconsDone = markers.length;
+          _markerMap = {for (final m in markers) m.markerId.value: m};
+        });
+      }
     }
 
     if (mounted && token == _refreshToken) {
       setState(() {
         _markerMap = { for (final m in markers) m.markerId.value: m };
+        _iconLoading = false;
       });
     }
   }
@@ -544,58 +569,40 @@ class _MapPageState extends ConsumerState<MapPage> {
             request: _ringRequest,
           ),
 
-          // 初次載入（尚無任何標記）→ 置中 Loading 覆蓋層
-          if (ref.watch(mapMarkersProvider).isLoading && _markerMap.isEmpty)
-            Positioned.fill(
-              child: Container(
-                color: Colors.black12,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 28, vertical: 20),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: const [
-                        BoxShadow(
-                            color: Colors.black26,
-                            blurRadius: 12,
-                            offset: Offset(0, 4)),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CircularProgressIndicator(
-                          strokeWidth: 3,
-                          valueColor: AlwaysStoppedAnimation(
-                              Color(0xFF00695C)),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          l10n.loadingMarkers,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF555555),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+          // 初次載入：頂部浮出「正在載入標記… n / 總數」卡片，載入完成後收起
+          Positioned(
+            top: 12,
+            left: 16,
+            right: 16,
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, -0.4),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
                 ),
               ),
+              child: (ref.watch(mapMarkersProvider).isLoading &&
+                          _markerMap.isEmpty) ||
+                      _iconLoading
+                  ? MapLoadingCard(loaded: _iconsDone, total: _iconsTotal)
+                  : const SizedBox.shrink(),
             ),
+          ),
 
-          // 重新整理（已有標記）→ 頂部細進度條
+          // 重新整理（已有標記）→ 頂部細進度線
           if (ref.watch(mapMarkersProvider).isLoading && _markerMap.isNotEmpty)
             const Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: LinearProgressIndicator(
-                color: Color(0xFF00695C),
-                backgroundColor: Colors.transparent,
-              ),
+              child: TopLoadingLine(trackColor: Colors.transparent),
             ),
 
           if (hasFilter)

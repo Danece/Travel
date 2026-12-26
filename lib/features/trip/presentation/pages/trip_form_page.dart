@@ -10,6 +10,7 @@ import '../trip_l10n.dart';
 import '../utils/trip_format.dart';
 import '../widgets/trip_delete.dart';
 import '../widgets/trip_widgets.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TripFormPage：新增（/trips/new）與編輯（/trips/:id/edit）旅程
@@ -230,7 +231,7 @@ class _TripFormState extends ConsumerState<_TripForm> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: AppSpinner(strokeWidth: 2))
                 : Text(l10n.save),
           ),
         ],
@@ -375,7 +376,7 @@ class _TripFormState extends ConsumerState<_TripForm> {
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2))
+                          child: AppSpinner(strokeWidth: 2))
                       : const Icon(Icons.delete_outline),
                   label: Text(l10n.tripDelete),
                 ),

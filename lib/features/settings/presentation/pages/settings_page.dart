@@ -10,6 +10,7 @@ import '../../../../core/utils/country_normalizer.dart';
 import '../../../trip/presentation/providers/trip_arrival_settings_provider.dart';
 import '../../../trip/presentation/trip_l10n.dart';
 import '../providers/settings_provider.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -24,7 +25,7 @@ class SettingsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: settingsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: AppSpinner()),
         error: (e, _) => Center(child: Text('${l10n.loadFailed}：$e')),
         data: (settings) {
           // 計算目前選取的主題選項（4 選 1）

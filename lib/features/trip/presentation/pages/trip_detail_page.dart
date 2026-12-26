@@ -25,6 +25,7 @@ import '../widgets/stop_status_chip.dart';
 import '../widgets/trip_delete.dart';
 import '../widgets/trip_widgets.dart';
 import 'stop_edit_page.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TripDetailPage：旅程詳情（/trips/:id）
@@ -369,7 +370,7 @@ class _TripDetailBodyState extends ConsumerState<_TripDetailBody>
                     ),
                   widget.expensesAsync.when(
                     loading: () =>
-                        const Center(child: CircularProgressIndicator()),
+                        const Center(child: AppSpinner()),
                     error: (e, _) => TripErrorView(
                       error: e,
                       l10n: l10n,

@@ -75,7 +75,12 @@ class CapturingUploadTarget implements BackupUploadTarget {
 
   @override
   Future<BackupFileEntity> upload(
-      String folderId, String zipPath, String fileName) async {
+    String folderId,
+    String zipPath,
+    String fileName, {
+    void Function(int sent, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
     bytes = File(zipPath).readAsBytesSync();
     return BackupFileEntity(
         id: 'id', name: fileName, sizeBytes: bytes!.length, createdTime: DateTime(2026));

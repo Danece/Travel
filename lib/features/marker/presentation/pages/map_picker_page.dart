@@ -9,6 +9,7 @@ import '../../../../core/services/geocoding_service.dart';
 import '../../../../core/services/place_search_service.dart';
 import '../models/map_picker_result.dart';
 import '../widgets/place_search_bar.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ── 地圖選點頁面 ───────────────────────────────────────────────────────────
 //
@@ -294,7 +295,7 @@ class _MapPickerPageState extends ConsumerState<MapPickerPage> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AppSpinner(strokeWidth: 2),
                   )
                 : const Icon(Icons.my_location),
           ),
@@ -411,10 +412,7 @@ class _LocatingBanner extends StatelessWidget {
             SizedBox(
               width: 14,
               height: 14,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
-              ),
+              child: AppSpinner(strokeWidth: 2, color: Colors.white),
             ),
             SizedBox(width: 8),
             Text(
@@ -507,10 +505,7 @@ class _BottomPanel extends StatelessWidget {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
+                    child: AppSpinner(strokeWidth: 2),
                   )
                 : const Icon(Icons.check_circle_outline),
             label: Text(isDetecting ? '偵測國家中…' : '確認此位置'),

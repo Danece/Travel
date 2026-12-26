@@ -13,6 +13,7 @@ import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' as http;
 import 'package:travel_mark/core/errors/failures.dart';
 import 'package:travel_mark/core/l10n/app_localizations.dart';
+import 'package:travel_mark/features/backup/domain/backup_progress.dart';
 import 'package:travel_mark/features/backup/domain/entities/backup_file_entity.dart';
 import 'package:travel_mark/features/backup/domain/entities/restore_entities.dart';
 import 'package:travel_mark/features/backup/domain/repositories/backup_repository.dart';
@@ -62,7 +63,11 @@ class _FakeBackupRepository implements BackupRepository {
   }
 
   @override
-  Future<BackupFileEntity> createBackup() => throw UnimplementedError();
+  Future<BackupFileEntity> createBackup({
+    BackupProgressCallback? onProgress,
+    BackupCancelToken? cancelToken,
+  }) =>
+      throw UnimplementedError();
 }
 
 BackupFileEntity _backup(String id) => BackupFileEntity(

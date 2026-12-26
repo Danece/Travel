@@ -12,6 +12,7 @@ import '../../../marker/presentation/providers/marker_provider.dart';
 import '../../domain/entities/add_stops_result.dart';
 import '../providers/trip_provider.dart';
 import '../trip_l10n.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // MarkerPickSheet：從已有標記挑選，加入旅程的某一天
@@ -164,7 +165,7 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.85,
       child: markersAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: AppSpinner()),
         error: (e, _) => Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -359,7 +360,7 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
                                 width: 16,
                                 height: 16,
                                 child:
-                                    CircularProgressIndicator(strokeWidth: 2))
+                                    AppSpinner(strokeWidth: 2))
                             : const Icon(Icons.playlist_add),
                         label: Text(l10n.pickMarkersConfirm(count)),
                       ),

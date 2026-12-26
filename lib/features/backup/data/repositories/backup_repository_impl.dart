@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/services/google_auth_service.dart';
+import '../../domain/backup_progress.dart';
 import '../../domain/backup_retention.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../../domain/entities/restore_entities.dart';
@@ -45,9 +46,16 @@ abstract interface class BackupUploadTarget {
   /// 確認登入並取得（或建立）備份資料夾，回傳資料夾 id
   Future<String> prepareFolder();
 
-  /// 上傳 ZIP，回傳 Drive 上的檔案資訊
+  /// 上傳 ZIP，回傳 Drive 上的檔案資訊。
+  /// [onProgress] 回報已上傳位元組；[isCancelled] 為 true 時應拋出
+  /// [BackupCancelledException]，且不得在 Drive 留下不完整的檔案。
   Future<BackupFileEntity> upload(
-      String folderId, String zipPath, String fileName);
+    String folderId,
+    String zipPath,
+    String fileName, {
+    void Function(int sent, int total)? onProgress,
+    bool Function()? isCancelled,
+  });
 
   /// 只保留最近幾份備份，刪除其餘舊檔
   Future<void> pruneOldBackups(String folderId);
@@ -105,8 +113,16 @@ class BackupRepositoryImpl implements BackupRepository {
   ///      網路類錯誤自動重試，見 DriveResumableUploader）
   ///   5. 上傳成功後才刪除超過 _maxBackups 的舊備份
   ///   6. 清理暫存 ZIP
+  ///
+  /// [onProgress] 依「打包 → 上傳 → 驗證」回報進度。
+  /// [cancelToken] 在打包、上傳期間可取消：拋出 [BackupCancelledException]，
+  /// 並刪除暫存 ZIP 與 Downloads 副本；Drive 上不會有新檔案、舊備份不動。
+  /// 進入驗證（第 5 步）後新備份已完整上傳，不再檢查取消。
   @override
-  Future<BackupFileEntity> createBackup() async {
+  Future<BackupFileEntity> createBackup({
+    BackupProgressCallback? onProgress,
+    BackupCancelToken? cancelToken,
+  }) async {
     // 0. 資料庫不存在就中止：不建立空資料庫、不連 Drive、不上傳、不清理舊備份
     if (!await _db.databaseFileExists()) {
       throw const DatabaseMissingException();
@@ -128,20 +144,43 @@ class BackupRepositoryImpl implements BackupRepository {
     final fileName = 'backup_$stamp.zip';
 
     // 1–2. 快照 + 逐檔壓縮到暫存 ZIP；快照驗證失敗會直接拋出，不會產生 ZIP
-    final tempZipPath = await _buildZipFile(fileName);
+    cancelToken?.throwIfCancelled();
+    final tempZipPath = await _buildZipFile(fileName,
+        onProgress: onProgress, cancelToken: cancelToken);
 
+    String? localPath;
     try {
       // 3. 複製到本機 Downloads
-      final localPath = await _copyToDownloads(tempZipPath, fileName);
+      cancelToken?.throwIfCancelled();
+      localPath = await _copyToDownloads(tempZipPath, fileName);
 
       // 4. 從暫存 ZIP 分段續傳至 Drive；失敗時直接拋出，
       //    不執行第 5 步（不清理舊備份），Downloads 副本保留
-      final entity = await target.upload(folderId, tempZipPath, fileName);
+      cancelToken?.throwIfCancelled();
+      onProgress?.call(const BackupProgress(BackupStep.upload));
+      final entity = await target.upload(
+        folderId,
+        tempZipPath,
+        fileName,
+        onProgress: onProgress == null
+            ? null
+            : (sent, total) => onProgress(
+                BackupProgress(BackupStep.upload, done: sent, total: total)),
+        isCancelled: () => cancelToken?.isCancelled ?? false,
+      );
 
-      // 5. 保留最近 _maxBackups 份，刪除其餘舊檔
+      // 5. 保留最近 _maxBackups 份，刪除其餘舊檔（新備份已完整，不再取消）
+      onProgress?.call(const BackupProgress(BackupStep.verify));
       await target.pruneOldBackups(folderId);
 
       return entity.copyWith(localPath: localPath);
+    } on BackupCancelledException {
+      // 使用者取消：本機 Downloads 副本也一併刪除，不留下半成品
+      if (localPath != null) {
+        final copy = File(localPath);
+        if (copy.existsSync()) await copy.delete();
+      }
+      rethrow;
     } finally {
       // 6. 清理暫存 ZIP（成功或失敗皆執行）
       final tmp = File(tempZipPath);
@@ -307,7 +346,11 @@ class BackupRepositoryImpl implements BackupRepository {
   ///
   /// 快照驗證失敗時直接拋出，此時尚未建立 ZIP。
   /// 暫存快照不論成功或失敗都會刪除；ZIP 寫到一半失敗時也會刪除殘檔。
-  Future<String> _buildZipFile(String fileName) async {
+  Future<String> _buildZipFile(
+    String fileName, {
+    BackupProgressCallback? onProgress,
+    BackupCancelToken? cancelToken,
+  }) async {
     final tempDir = await _temporaryDirectory();
     final zipPath = p.join(tempDir.path, fileName);
     final snapshotPath = p.join(
@@ -330,7 +373,8 @@ class BackupRepositoryImpl implements BackupRepository {
         encoder.addArchiveFile(
           ArchiveFile(_kManifestEntryName, manifestBytes.length, manifestBytes),
         );
-        await _addPhotos(encoder);
+        await _addPhotos(encoder,
+            onProgress: onProgress, cancelToken: cancelToken);
         completed = true;
       } finally {
         await encoder.close();
@@ -358,19 +402,39 @@ class BackupRepositoryImpl implements BackupRepository {
 
   /// 逐檔加入 photos/ 底下的檔案；ZIP 內一律使用 '/' 分隔，
   /// 讓還原流程的 'photos/' 前綴判斷在任何平台建立的備份都成立
-  Future<void> _addPhotos(ZipFileEncoder encoder) async {
+  ///
+  /// 每加入一張回報「打包」進度（done/total = 照片張數），並在每張之前檢查取消。
+  Future<void> _addPhotos(
+    ZipFileEncoder encoder, {
+    BackupProgressCallback? onProgress,
+    BackupCancelToken? cancelToken,
+  }) async {
     final docsDir = await _documentsDirectory();
     final photosDir = Directory(p.join(docsDir.path, 'photos'));
-    if (!photosDir.existsSync()) return;
+    if (!photosDir.existsSync()) {
+      onProgress?.call(const BackupProgress(BackupStep.pack, done: 1, total: 1));
+      return;
+    }
 
     final files = photosDir.listSync(recursive: true).whereType<File>().toList()
       ..sort((a, b) => a.path.compareTo(b.path));
 
-    for (final file in files) {
-      final entryName =
-          p.split(p.relative(file.path, from: docsDir.path)).join('/');
-      if (_isExcludedFromBackup(entryName)) continue;
-      await encoder.addFile(file, entryName);
+    // 先排除不備份的檔案，張數才會與實際加入的一致
+    final entries = [
+      for (final file in files)
+        (
+          file: file,
+          name: p.split(p.relative(file.path, from: docsDir.path)).join('/'),
+        ),
+    ].where((e) => !_isExcludedFromBackup(e.name)).toList();
+
+    final total = entries.length;
+    onProgress?.call(BackupProgress(BackupStep.pack, done: 0, total: total));
+    for (var i = 0; i < total; i++) {
+      cancelToken?.throwIfCancelled();
+      await encoder.addFile(entries[i].file, entries[i].name);
+      onProgress
+          ?.call(BackupProgress(BackupStep.pack, done: i + 1, total: total));
     }
   }
 
@@ -398,8 +462,10 @@ class BackupRepositoryImpl implements BackupRepository {
     DriveResumableUploader uploader,
     String folderId,
     String zipPath,
-    String fileName,
-  ) async {
+    String fileName, {
+    void Function(int sent, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
     final metadata = drive.File()
       ..name = fileName
       ..parents = [folderId];
@@ -409,6 +475,8 @@ class BackupRepositoryImpl implements BackupRepository {
       metadata: metadata,
       fields: _fileFields,
       contentType: 'application/octet-stream',
+      onProgress: onProgress,
+      isCancelled: isCancelled,
     );
 
     return _toEntity(created);
@@ -475,9 +543,20 @@ class DriveUploadTarget implements BackupUploadTarget {
 
   @override
   Future<BackupFileEntity> upload(
-          String folderId, String zipPath, String fileName) async =>
+    String folderId,
+    String zipPath,
+    String fileName, {
+    void Function(int sent, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async =>
       _repo._uploadFromFile(
-          _uploaderFactory(await _httpClient), folderId, zipPath, fileName);
+        _uploaderFactory(await _httpClient),
+        folderId,
+        zipPath,
+        fileName,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
 
   @override
   Future<void> pruneOldBackups(String folderId) async =>

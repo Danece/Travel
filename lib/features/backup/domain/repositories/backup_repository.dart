@@ -1,9 +1,15 @@
+import '../backup_progress.dart';
 import '../entities/backup_file_entity.dart';
 import '../entities/restore_entities.dart';
 
 abstract interface class BackupRepository {
-  /// 壓縮 DB + photos/ 並上傳至 Google Drive，回傳備份檔資訊
-  Future<BackupFileEntity> createBackup();
+  /// 壓縮 DB + photos/ 並上傳至 Google Drive，回傳備份檔資訊。
+  /// [onProgress] 回報「打包 → 上傳 → 驗證」進度；
+  /// [cancelToken] 取消時拋出 BackupCancelledException，不留下半成品。
+  Future<BackupFileEntity> createBackup({
+    BackupProgressCallback? onProgress,
+    BackupCancelToken? cancelToken,
+  });
 
   /// 還原第一階段：下載 [fileId] 的 ZIP、解壓到暫存並驗證，不動正式資料。
   /// 驗證不通過時拋出 RestoreRejectedException。

@@ -9,6 +9,7 @@ import '../../../marker/presentation/providers/marker_provider.dart';
 import '../../../trip/presentation/providers/trip_provider.dart';
 import '../../data/repositories/backup_repository_impl.dart';
 import '../../domain/backup_guards.dart';
+import '../../domain/backup_progress.dart';
 import '../../domain/entities/backup_file_entity.dart';
 import '../../domain/entities/restore_entities.dart';
 import '../../domain/repositories/backup_repository.dart';
@@ -28,8 +29,11 @@ Future<BackupFileEntity> createBackupAndRecord(
   BackupRepository repository, {
   PreferencesService? preferences,
   DateTime Function()? now,
+  BackupProgressCallback? onProgress,
+  BackupCancelToken? cancelToken,
 }) async {
-  final entity = await CreateBackup(repository).call();
+  final entity = await CreateBackup(repository)
+      .call(onProgress: onProgress, cancelToken: cancelToken);
   final prefs = preferences ?? PreferencesService.instance;
   await prefs.setLastBackupAt((now ?? DateTime.now)());
   await prefs.setHasUnbackedChanges(false);
@@ -118,12 +122,19 @@ class BackupNotifier extends _$BackupNotifier {
   /// - 失敗：回傳 (null, error)，由 UI 以 SnackBar 顯示友善文案；
   ///   清單維持失敗前的 Drive 備份（不把錯誤當成一筆紀錄、也不蓋掉清單），
   ///   原始例外只寫 log
-  Future<BackupOutcome> createBackup() async {
+  ///
+  /// [onProgress] / [cancelToken] 交給進度對話框；取消時回傳的 error 為
+  /// [BackupCancelledException]（不記錄備份時間、未備份旗標維持原值）。
+  Future<BackupOutcome> createBackup({
+    BackupProgressCallback? onProgress,
+    BackupCancelToken? cancelToken,
+  }) async {
     final previous = state.valueOrNull ?? const <BackupFileEntity>[];
     state = const AsyncLoading();
 
     try {
-      final entity = await createBackupAndRecord(_repo);
+      final entity = await createBackupAndRecord(_repo,
+          onProgress: onProgress, cancelToken: cancelToken);
       ref.invalidate(lastBackupAtProvider);
       await _refreshList(); // 成功時清單有新項目
       return (entity: entity, error: null);

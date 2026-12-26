@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/constants/country_names.dart';
 import '../../../../core/l10n/app_localizations.dart';
@@ -8,6 +7,7 @@ import '../../../../core/utils/country_normalizer.dart';
 import '../../domain/entities/trip_status.dart';
 import '../trip_l10n.dart';
 import 'trip_status_style.dart';
+import '../../../../core/widgets/loading/app_loading.dart';
 
 // ── 旅程狀態標籤 ──────────────────────────────────────────────────────────────
 //
@@ -131,41 +131,27 @@ class TripLoadingSkeleton extends StatelessWidget {
 
   final int itemCount;
 
+  // 骨架卡片：厚度卡片外框＋閃爍的文字列，版面與旅程卡片一致
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainerHighest;
-    final highlight = Theme.of(context).colorScheme.surface;
-
-    Widget bar(double? width, double height) => Container(
-          width: width,
-          height: height,
-          margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        );
-
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
       physics: const NeverScrollableScrollPhysics(),
       itemCount: itemCount,
-      itemBuilder: (_, __) => Shimmer.fromColors(
-        baseColor: base,
-        highlightColor: highlight,
-        child: Card(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                bar(double.infinity, 14),
-                bar(160, 12),
-                bar(90, 12),
-              ],
-            ),
-          ),
+      itemBuilder: (_, __) => const SkeletonCard(
+        margin: EdgeInsets.symmetric(vertical: 6),
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SkeletonBox(width: 140, height: 14, radius: 4),
+            SizedBox(height: 12),
+            SkeletonBox(width: double.infinity, height: 16, radius: 4),
+            SizedBox(height: 10),
+            SkeletonBox(width: 180, height: 12, radius: 4),
+            SizedBox(height: 10),
+            SkeletonBox(width: double.infinity, height: 10, radius: 5),
+          ],
         ),
       ),
     );
