@@ -10,6 +10,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/services/preferences_service.dart';
+import '../../../map/domain/map_marker_style.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../domain/backup_progress.dart';
@@ -72,6 +74,7 @@ class BackupRepositoryImpl implements BackupRepository {
     Future<Directory> Function()? documentsDirectory,
     Future<Directory> Function()? downloadsDirectory,
     Future<String> Function()? appVersion,
+    Future<Map<String, Object?>> Function()? backupSettings,
   })  : _db = databaseHelper ?? DatabaseHelper.instance,
         _uploadTargetFactory = uploadTargetFactory,
         _downloadSourceFactory = downloadSourceFactory,
@@ -79,7 +82,8 @@ class BackupRepositoryImpl implements BackupRepository {
         _documentsDirectory =
             documentsDirectory ?? getApplicationDocumentsDirectory,
         _downloadsDirectory = downloadsDirectory ?? _defaultDownloadsDirectory,
-        _appVersion = appVersion ?? _defaultAppVersion;
+        _appVersion = appVersion ?? _defaultAppVersion,
+        _backupSettings = backupSettings ?? _defaultBackupSettings;
 
   final DatabaseHelper _db;
   final BackupUploadTarget Function()? _uploadTargetFactory;
@@ -88,6 +92,23 @@ class BackupRepositoryImpl implements BackupRepository {
   final Future<Directory> Function() _documentsDirectory;
   final Future<Directory> Function() _downloadsDirectory;
   final Future<String> Function() _appVersion;
+
+  /// 要一起備份的 App 設定（寫入 manifest.json 的 settings）
+  final Future<Map<String, Object?>> Function() _backupSettings;
+
+  /// 正式環境：目前只有地圖標記樣式；缺值或讀不到設定時寫入 standard
+  /// （設定讀取失敗不可讓整份備份失敗）
+  static Future<Map<String, Object?>> _defaultBackupSettings() async {
+    String? style;
+    try {
+      style = await PreferencesService.instance.getMapMarkerStyle();
+    } catch (_) {
+      style = null;
+    }
+    return {
+      kBackupSettingMapMarkerStyle: MapMarkerStyle.fromStorage(style).storageKey,
+    };
+  }
 
   /// 原本的 Downloads 規則：取不到 Downloads 時退回 App 文件資料夾
   static Future<Directory> _defaultDownloadsDirectory() async =>
@@ -398,6 +419,8 @@ class BackupRepositoryImpl implements BackupRepository {
         'createdAt': DateTime.now().toUtc().toIso8601String(),
         'journalMode': snapshot.journalMode,
         'counts': snapshot.counts.toJson(),
+        // 1.9.0：App 設定（地圖標記樣式）；舊版備份沒有這個欄位
+        'settings': await _backupSettings(),
       };
 
   /// 逐檔加入 photos/ 底下的檔案；ZIP 內一律使用 '/' 分隔，

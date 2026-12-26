@@ -122,11 +122,29 @@ class BackupRestorer {
         hasManifest: hasManifest,
         workDirPath: workDir,
         zipPath: zipPath,
+        settings: hasManifest
+            ? await readManifestSettings(p.join(workDir, _kManifestEntryName))
+            : const {},
       );
     } catch (_) {
       await _cleanup(workDir: workDir, zipPath: zipPath);
       rethrow;
     }
+  }
+
+  /// 讀取 manifest.json 的 settings；檔案損壞或沒有這個欄位時回傳空（不影響還原）
+  @visibleForTesting
+  static Future<Map<String, Object?>> readManifestSettings(String path) async {
+    try {
+      final json = jsonDecode(await File(path).readAsString());
+      final settings = json is Map ? json['settings'] : null;
+      if (settings is Map) {
+        return {for (final e in settings.entries) '${e.key}': e.value};
+      }
+    } catch (_) {
+      // manifest 只是附帶資訊，讀不懂就當作沒有設定
+    }
+    return const {};
   }
 
   /// 使用者取消：清理暫存，正式資料完全不動

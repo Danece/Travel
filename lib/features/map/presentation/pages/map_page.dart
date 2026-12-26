@@ -11,11 +11,15 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_capitals.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
-import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/widgets/rating_stamps.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/marker_detail_page.dart';
+import '../../domain/map_marker_style.dart';
+import '../providers/map_marker_style_provider.dart';
 import '../providers/map_provider.dart';
+import '../widgets/overlay/map_projection.dart';
+import '../widgets/overlay/marker_overlay_layer.dart';
+import '../widgets/marker_info_panel.dart';
 import '../../../../core/widgets/loading/app_loading.dart';
 import '../widgets/map_loading_card.dart';
 import '../widgets/map_marker_icons.dart';
@@ -82,6 +86,25 @@ class _MapPageState extends ConsumerState<MapPage> {
   // 取得地圖的實際大小（判斷標記是否已在畫面中央）
   final _mapKey = GlobalKey();
 
+  // ── 疊加標記（pin／scroll 樣式）────────────────────────────────────────────
+  // standard 走原生 Marker；其餘樣式改由 MarkerOverlayLayer 疊在地圖上繪製
+  MapMarkerStyle _style = MapMarkerStyle.standard;
+  bool _styleReady = false;
+
+  /// 疊加圖層要畫的標記（已套用篩選）
+  List<MarkerEntity> _overlayMarkers = const [];
+
+  /// 疊加圖層中選取的標記
+  String? _overlaySelectedId;
+
+  /// 改變時重播開場動畫（切換樣式）
+  int _introToken = 0;
+
+  /// 目前鏡頭（同步算出疊加標記位置用）
+  CameraPosition _camera = _initCamera;
+  Size? _mapSize;
+  final _viewport = ValueNotifier<MapViewport?>(null);
+
   // ── 選取標記（底部資訊卡）──────────────────────────────────────────────────
   MarkerEntity? _selectedMarker;
   MarkerEntity? _lastSelectedMarker; // 保留以讓滑出動畫可顯示內容
@@ -115,6 +138,7 @@ class _MapPageState extends ConsumerState<MapPage> {
   void dispose() {
     // 覆蓋層的 AnimationController 由它自己的 dispose 取消；這裡清掉通知來源
     _ringRequest.dispose();
+    _viewport.dispose();
     _mapController?.dispose();
     super.dispose();
   }
@@ -189,6 +213,8 @@ class _MapPageState extends ConsumerState<MapPage> {
   /// 套用篩選條件，非同步建立所有 Marker（含縮圖）並更新地圖
   Future<void> _refreshMarkers() async {
     final token = ++_refreshToken;
+    // 樣式設定尚未讀到：先不畫，避免先出現原生標記又換成疊加標記
+    if (!_styleReady) return;
 
     final filtered = _allMarkers.where((m) {
       // 選中的國家為英文鍵；標記的 country 正規化後比對，不同寫法都算同一國
@@ -201,6 +227,18 @@ class _MapPageState extends ConsumerState<MapPage> {
       }
       return true;
     }).toList();
+
+    // 疊加樣式：不需要建立原生圖示，直接交給圖層
+    if (_style.usesOverlay) {
+      if (mounted) {
+        setState(() {
+          _overlayMarkers = filtered;
+          _markerMap = {};
+          _iconLoading = false;
+        });
+      }
+      return;
+    }
 
     // 初次載入（地圖上還沒有標記）：每批建好就先放上地圖，並更新「n / 總數」；
     // 之後的重新整理（篩選、資料變動）維持整批替換，不逐批閃動
@@ -390,10 +428,100 @@ class _MapPageState extends ConsumerState<MapPage> {
   }
 
   void _dismissMarkerCard() {
+    if (_style.usesOverlay) {
+      if (_selectedMarker == null && _overlaySelectedId == null) return;
+      setState(() {
+        _overlaySelectedId = null;
+        _selectedMarker = null;
+      });
+      return;
+    }
     _ringPendingId = null; // 鏡頭移動中取消選取：移動結束後不播光環
     if (_tapMachine.selectedId == null && _selectedMarker == null) return;
     ++_selectToken; // 取消尚在準備中的點擊
     _applyTapResult(_tapMachine.clear(), updateCard: true, card: null);
+  }
+
+  // ── 疊加標記：鏡頭、點擊、叢集、切換樣式 ──────────────────────────────────
+
+  void _onCameraMove(CameraPosition position) {
+    _camera = position;
+    _updateViewport();
+  }
+
+  void _updateViewport() {
+    final size = _mapSize;
+    if (size == null || !_style.usesOverlay) return;
+    _viewport.value = MapViewport(
+      latitude: _camera.target.latitude,
+      longitude: _camera.target.longitude,
+      zoom: _camera.zoom,
+      size: size,
+    );
+  }
+
+  void _onOverlayMarkerTap(MarkerEntity entity) {
+    if (_overlaySelectedId == entity.id) return; // 已選取：資訊卡已顯示
+    setState(() {
+      _overlaySelectedId = entity.id;
+      _selectedMarker = entity;
+      _lastSelectedMarker = entity;
+    });
+    // 只平移、不改縮放：選中的標記移到畫面中央
+    _mapController?.animateCamera(
+      CameraUpdate.newLatLng(LatLng(entity.latitude, entity.longitude)),
+    );
+  }
+
+  /// 叢集徽章：放大到能分開這些標記
+  void _onOverlayClusterTap(List<MarkerEntity> members) {
+    if (members.isEmpty) return;
+    var south = members.first.latitude, north = south;
+    var west = members.first.longitude, east = west;
+    for (final m in members) {
+      south = min(south, m.latitude);
+      north = m.latitude > north ? m.latitude : north;
+      west = min(west, m.longitude);
+      east = m.longitude > east ? m.longitude : east;
+    }
+    if (south == north && west == east) {
+      _mapController?.animateCamera(CameraUpdate.newLatLngZoom(
+          LatLng(south, west), (_camera.zoom + 3).clamp(2, 19)));
+      return;
+    }
+    _mapController?.animateCamera(CameraUpdate.newLatLngBounds(
+      LatLngBounds(
+        southwest: LatLng(south, west),
+        northeast: LatLng(north, east),
+      ),
+      80,
+    ));
+  }
+
+  /// 樣式設定讀到或改變：清掉選取、換成對應的呈現方式並重播開場動畫
+  void _applyStyle(MapMarkerStyle style) {
+    final firstLoad = !_styleReady;
+    if (!firstLoad && style == _style) return;
+    if (!firstLoad) _dismissMarkerCard();
+    _ringRequest.value = null;
+    _tapMachine.clear();
+    setState(() {
+      _styleReady = true;
+      _style = style;
+      _introToken++;
+      _overlaySelectedId = null;
+      _selectedMarker = null;
+      _markerMap = {};
+      _overlayMarkers = const [];
+    });
+    _updateViewport();
+    if (style.usesOverlay && _mapController != null) {
+      // 切換到疊加樣式時鏡頭可能是旋轉／傾斜的：轉回正北、平視，投影才準
+      _mapController!.moveCamera(CameraUpdate.newCameraPosition(
+        CameraPosition(target: _camera.target, zoom: _camera.zoom),
+      ));
+    }
+    if (_allMarkers.isNotEmpty) _refreshMarkers();
   }
 
   // ── 前往首都 ──────────────────────────────────────────────────────────────
@@ -506,6 +634,17 @@ class _MapPageState extends ConsumerState<MapPage> {
       }
     });
 
+    // 地圖標記樣式：第一次讀到或設定頁切換時套用
+    final styleValue = ref.watch(mapMarkerStyleProvider).valueOrNull;
+    if (styleValue != null && (!_styleReady || styleValue != _style)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyStyle(styleValue);
+      });
+    }
+    final overlay = _style.usesOverlay;
+    final markersLoading = ref.watch(mapMarkersProvider).isLoading;
+    final shownEmpty = overlay ? _overlayMarkers.isEmpty : _markerMap.isEmpty;
+
     final hasFilter =
         _filterCountries.isNotEmpty || _filterMinRating != null;
 
@@ -545,7 +684,16 @@ class _MapPageState extends ConsumerState<MapPage> {
           ),
         ],
       ),
-      body: Stack(
+      body: LayoutBuilder(builder: (context, constraints) {
+        // 地圖大小改變（第一次版面、旋轉螢幕）→ 重新計算疊加標記的位置
+        final size = constraints.biggest;
+        if (size != _mapSize) {
+          _mapSize = size;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _updateViewport();
+          });
+        }
+        return Stack(
         children: [
           GoogleMap(
             key: _mapKey,
@@ -554,8 +702,12 @@ class _MapPageState extends ConsumerState<MapPage> {
             myLocationEnabled: _locationEnabled,
             myLocationButtonEnabled: _locationEnabled,
             zoomControlsEnabled: false,
-            clusterManagers: {_clusterManager},
-            markers: _markerMap.values.toSet(),
+            clusterManagers: overlay ? const {} : {_clusterManager},
+            markers: overlay ? const {} : _markerMap.values.toSet(),
+            // 疊加樣式的位置換算假設地圖不旋轉、不傾斜
+            rotateGesturesEnabled: !overlay,
+            tiltGesturesEnabled: !overlay,
+            onCameraMove: _onCameraMove,
             onMapCreated: _onMapCreated,
             onTap: (_) => _dismissMarkerCard(),
             // 拖曳 / 縮放開始：立即移除光環（含叢集點擊後的縮放展開）
@@ -566,9 +718,25 @@ class _MapPageState extends ConsumerState<MapPage> {
 
           // 標記跳動覆蓋層：與 GoogleMap 同一個座標系（同一個 Stack、左上角對齊）；
           // 只有它自己隨動畫重建，MapPage 不重建
-          MarkerTapRingOverlay(
-            request: _ringRequest,
-          ),
+          if (!overlay)
+            MarkerTapRingOverlay(
+              request: _ringRequest,
+            ),
+
+          // 圖釘／卷軸疊加圖層（空白處不攔截手勢，拖曳縮放仍由地圖處理）
+          if (overlay)
+            Positioned.fill(
+              child: MarkerOverlayLayer(
+                style: _style,
+                markers: _overlayMarkers,
+                viewport: _viewport,
+                selectedId: _overlaySelectedId,
+                loading: markersLoading || !_styleReady,
+                introToken: _introToken,
+                onMarkerTap: _onOverlayMarkerTap,
+                onClusterTap: _onOverlayClusterTap,
+              ),
+            ),
 
           // 初次載入：頂部浮出「正在載入標記… n / 總數」卡片，載入完成後收起
           Positioned(
@@ -589,16 +757,14 @@ class _MapPageState extends ConsumerState<MapPage> {
                   child: child,
                 ),
               ),
-              child: (ref.watch(mapMarkersProvider).isLoading &&
-                          _markerMap.isEmpty) ||
-                      _iconLoading
+              child: (markersLoading && shownEmpty) || _iconLoading
                   ? MapLoadingCard(loaded: _iconsDone, total: _iconsTotal)
                   : const SizedBox.shrink(),
             ),
           ),
 
           // 重新整理（已有標記）→ 頂部細進度線
-          if (ref.watch(mapMarkersProvider).isLoading && _markerMap.isNotEmpty)
+          if (markersLoading && !shownEmpty)
             const Positioned(
               top: 0,
               left: 0,
@@ -642,7 +808,7 @@ class _MapPageState extends ConsumerState<MapPage> {
                     ? Curves.easeOut
                     : Curves.easeIn,
                 child: _lastSelectedMarker != null
-                    ? _MarkerInfoCard(
+                    ? MarkerInfoPanel(
                         entity: _lastSelectedMarker!,
                         onClose: _dismissMarkerCard,
                         onNavigate: () {
@@ -661,139 +827,10 @@ class _MapPageState extends ConsumerState<MapPage> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ── 地標資訊底部卡片 ───────────────────────────────────────────────────────────
-
-class _MarkerInfoCard extends StatelessWidget {
-  const _MarkerInfoCard({
-    required this.entity,
-    required this.onNavigate,
-    required this.onClose,
-  });
-
-  final MarkerEntity entity;
-  final VoidCallback onNavigate;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-    final cs = Theme.of(context).colorScheme;
-
-    // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑，
-    // 並補上 existsSync 保護（原本只靠 errorBuilder 接住錯誤）
-    final rawPhotoPath =
-        entity.photoPaths.isNotEmpty ? entity.photoPaths.first : null;
-    final resolvedPhotoPath =
-        rawPhotoPath != null ? PhotoPathResolver.resolve(rawPhotoPath) : null;
-    final hasPhoto =
-        resolvedPhotoPath != null && File(resolvedPhotoPath).existsSync();
-
-    return Material(
-      elevation: 8,
-      shadowColor: Colors.black38,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-      child: Container(
-        decoration: BoxDecoration(
-          color: cs.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        padding: EdgeInsets.fromLTRB(16, 10, 8, 12 + bottomPadding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 拖拉把手
-            Center(
-              child: Container(
-                width: 32,
-                height: 3,
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: cs.onSurfaceVariant.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            InkWell(
-              onTap: onNavigate,
-              borderRadius: BorderRadius.circular(12),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: hasPhoto
-                          ? Image.file(
-                              File(resolvedPhotoPath),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                  _photoPlaceholder(context),
-                            )
-                          : _photoPlaceholder(context),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entity.title,
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
-                          countryLabel(entity.country,
-                              isEn: AppLocalizations.of(context).isEn),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: cs.onSurfaceVariant,
-                              ),
-                        ),
-                        const SizedBox(height: 6),
-                        // 印章評分（唯讀）
-                        RatingStamps(rating: entity.rating, size: 16),
-                      ],
-                    ),
-                  ),
-
-                  Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-
-                  // 關閉按鈕
-                  IconButton(
-                    icon: Icon(Icons.close, color: cs.onSurfaceVariant),
-                    onPressed: onClose,
-                    tooltip: '關閉',
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _photoPlaceholder(BuildContext context) => Container(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: Icon(
-          Icons.place,
-          size: 32,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
       );
+      }),
+    );
+  }
 }
 
 // ── 篩選 BottomSheet ────────────────────────────────────────────────────────────

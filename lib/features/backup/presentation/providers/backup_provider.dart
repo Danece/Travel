@@ -5,6 +5,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/services/google_auth_service.dart';
 import '../../../../core/services/preferences_service.dart';
+import '../../../map/domain/map_marker_style.dart';
+import '../../../map/presentation/providers/map_marker_style_provider.dart';
 import '../../../marker/presentation/providers/marker_provider.dart';
 import '../../../trip/presentation/providers/trip_provider.dart';
 import '../../data/repositories/backup_repository_impl.dart';
@@ -180,6 +182,10 @@ class BackupNotifier extends _$BackupNotifier {
       // 若還原的是舊版備份且升級時（v5 國家名稱整合）改動了資料，維持 true
       await PreferencesService.instance
           .setHasUnbackedChanges(result.hasUnbackedChangesAfterRestore);
+      // 還原備份中的 App 設定：舊版備份沒有 settings → 地圖標記樣式回到 standard
+      await ref
+          .read(mapMarkerStyleProvider.notifier)
+          .set(restoredMapMarkerStyle(prepared.settings));
       await _refreshList();
       return (result: result, error: null);
     } catch (e, st) {

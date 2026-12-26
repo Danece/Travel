@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 //   trip_arrival_threshold_meters → int（判定距離 50/100/150/300/500；預設 150）
 //   trip_status_prompt_dismissed_ids → List<String>（已選「不再提醒」的旅程 id）
 //   startup_dialog_last_shown    → String（上次啟動顯示的對話框種類，佇列輪替用）
+//   map_marker_style             → String（地圖標記樣式 standard/pin/scroll；缺值＝standard）
 
 class PreferencesService {
   PreferencesService._();
@@ -37,6 +38,7 @@ class PreferencesService {
   static const _keyArrivalThreshold = 'trip_arrival_threshold_meters';
   static const _keyTripPromptDismissed = 'trip_status_prompt_dismissed_ids';
   static const _keyLastStartupDialog = 'startup_dialog_last_shown';
+  static const _keyMapMarkerStyle = 'map_marker_style';
 
   // ── 取得快取的 SharedPreferences 實例 ─────────────────────────────────────
 
@@ -232,5 +234,20 @@ class PreferencesService {
     }
     final prefs = await _prefs;
     await prefs.setInt(_keyArrivalThreshold, meters);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 地圖標記樣式
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// 讀取地圖標記樣式字串；未設定回傳 null（呼叫端視為 standard）
+  Future<String?> getMapMarkerStyle() async {
+    final prefs = await _prefs;
+    return prefs.getString(_keyMapMarkerStyle);
+  }
+
+  Future<void> setMapMarkerStyle(String style) async {
+    final prefs = await _prefs;
+    await prefs.setString(_keyMapMarkerStyle, style);
   }
 }

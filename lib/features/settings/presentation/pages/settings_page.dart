@@ -10,6 +10,7 @@ import '../../../../core/utils/country_normalizer.dart';
 import '../../../trip/presentation/providers/trip_arrival_settings_provider.dart';
 import '../../../trip/presentation/trip_l10n.dart';
 import '../providers/settings_provider.dart';
+import '../widgets/map_marker_style_selector.dart';
 import '../../../../core/widgets/loading/app_loading.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -89,6 +90,13 @@ class SettingsPage extends ConsumerWidget {
                     ),
                   ],
                 ),
+              ),
+
+              // ── 1-1. 地圖標記樣式（外觀下方）──────────────────────────
+              _SectionHeader(l10n.mapMarkerStyleTitle),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: MapMarkerStyleSelector(),
               ),
 
               const Divider(indent: 16, endIndent: 16, height: 24),

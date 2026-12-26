@@ -426,6 +426,15 @@ class AppLocalizations {
 
   // ── Map page ──────────────────────────────────────────────────────────────
   String get mapPageTitle => isEn ? 'Map Overview' : '地圖總覽';
+  String get mapViewDetail => isEn ? 'View details' : '查看詳情';
+  // 地圖標記樣式（設定頁）
+  String get mapMarkerStyleTitle => isEn ? 'Map marker style' : '地圖標記樣式';
+  String get mapMarkerStyleStandard => isEn ? 'Standard' : '標準（預設）';
+  String get mapMarkerStylePin => isEn ? 'Pushpin' : '圖釘';
+  String get mapMarkerStyleScroll => isEn ? 'Scroll' : '橫向卷軸';
+  String get mapMarkerStyleHint => isEn
+      ? 'Tap a card to preview its animation. Applies to the map overview.'
+      : '點選項卡可預覽動畫；套用在「地圖總覽」。';
   String get locationPermission => isEn ? 'Location Permission Required' : '需要位置權限';
   String get locationPermissionContent =>
       isEn ? 'Location is disabled. Please go to system settings to enable location access.' : '定位功能已被關閉，請前往系統設定開啟位置存取權限。';

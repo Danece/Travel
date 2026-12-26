@@ -16,6 +16,7 @@ class PreparedRestore {
     required this.hasManifest,
     required this.workDirPath,
     required this.zipPath,
+    this.settings = const {},
   });
 
   /// 備份內的標記 / 旅程筆數（表不存在為 0）
@@ -31,6 +32,9 @@ class PreparedRestore {
 
   /// 備份 ZIP 是否含 manifest.json（舊備份沒有）
   final bool hasManifest;
+
+  /// manifest.json 的 settings（1.9.0 起：地圖標記樣式）；舊備份為空
+  final Map<String, Object?> settings;
 
   /// 解壓用的暫存資料夾（restore_tmp/）與下載的暫存 ZIP；由還原流程負責清理
   final String workDirPath;

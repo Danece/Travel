@@ -212,8 +212,16 @@ void main() {
     final manifest = jsonDecode(utf8.decode(
             archive.findFile('manifest.json')!.content as List<int>))
         as Map<String, dynamic>;
-    expect(manifest.keys.toSet(),
-        {'schemaVersion', 'appVersion', 'createdAt', 'journalMode', 'counts'});
+    expect(manifest.keys.toSet(), {
+      'schemaVersion',
+      'appVersion',
+      'createdAt',
+      'journalMode',
+      'counts',
+      'settings', // 1.9.0：App 設定
+    });
+    // 沒有設定過地圖標記樣式 → 寫入 standard
+    expect(manifest['settings'], {'map_marker_style': 'standard'});
     expect(manifest['schemaVersion'], 5);
     expect(manifest['appVersion'], '1.5.1+16');
     expect(DateTime.tryParse(manifest['createdAt'] as String), isNotNull);

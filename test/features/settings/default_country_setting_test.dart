@@ -75,7 +75,11 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('settings_default_country'), 'Japan');
 
-    // 再選回「未設定」應清除持久化值
+    // 再選回「未設定」應清除持久化值：先把欄位捲到畫面中間，
+    // 下拉選單才不會被畫面上緣切到（1.9.0 設定頁多了地圖標記樣式區塊）
+    await Scrollable.ensureVisible(tester.element(find.text('日本')),
+        alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('日本'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('未設定').last);

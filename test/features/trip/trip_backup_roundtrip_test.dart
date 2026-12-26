@@ -178,6 +178,8 @@ void main() {
       documentsDirectory: () async => dir('source_docs'),
       downloadsDirectory: () async => dir('source_downloads'),
       appVersion: () async => '1.5.1+16',
+      // 1.9.0：地圖標記樣式隨備份帶走
+      backupSettings: () async => {'map_marker_style': 'scroll'},
     ).createBackup();
     await source.closeDatabase();
 
@@ -205,6 +207,8 @@ void main() {
     final prepared = await restorer.prepare('backup');
     expect(prepared.backupTripCount, 2);
     expect(prepared.currentTripCount, 1);
+    // manifest 的設定一併讀出，還原後由 BackupNotifier 套用
+    expect(prepared.settings, {'map_marker_style': 'scroll'});
     await restorer.apply(prepared);
 
     // ── 比對：原始資料列逐筆逐欄一致 ──────────────────────────────────────
