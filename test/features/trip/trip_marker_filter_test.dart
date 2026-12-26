@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:travel_mark/core/widgets/category_icon.dart';
 import 'package:travel_mark/features/marker/domain/entities/marker_category.dart';
 import 'package:travel_mark/features/marker/presentation/providers/marker_provider.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_detail_page.dart';
@@ -113,8 +114,12 @@ void main() {
     expect(allChip(), findsOneWidget);
     for (final c in MarkerCategory.values) {
       await revealChip(tester, chip(c));
-      expect(find.descendant(of: chip(c), matching: find.text('${c.emoji} ${c.label}')),
+      // 1.9.0：emoji 改為自繪種類圖示
+      expect(find.descendant(of: chip(c), matching: find.text(c.label)),
           findsOneWidget);
+      final icon = find.descendant(of: chip(c), matching: find.byType(CategoryIcon));
+      expect(icon, findsOneWidget);
+      expect(tester.widget<CategoryIcon>(icon).category, c);
     }
     // 預設「全部」選中、沒有「清除篩選」、符合 5 筆
     expect(await allChipSelected(tester), isTrue);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/category_icon.dart';
 import '../../../../core/widgets/action_menu.dart';
 import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../marker/domain/entities/marker_category.dart';
@@ -326,7 +327,13 @@ class _StopEditPageState extends ConsumerState<StopEditPage> {
                 for (final c in MarkerCategory.values)
                   DropdownMenuItem<String?>(
                     value: c.name,
-                    child: Text(c.localizedDisplay(l10n.isEn)),
+                    child: Row(
+                      children: [
+                        CategoryIcon(c, size: 20),
+                        const SizedBox(width: 10),
+                        Text(c.localizedLabel(l10n.isEn)),
+                      ],
+                    ),
                   ),
               ],
               onChanged: (v) => setState(() => _category = v),

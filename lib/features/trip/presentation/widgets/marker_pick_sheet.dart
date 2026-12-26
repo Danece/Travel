@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/category_icon.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
@@ -273,7 +274,8 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
                         padding: const EdgeInsets.only(right: 8),
                         child: FilterChip(
                           key: ValueKey('pick-category-${c.name}'),
-                          label: Text(c.localizedDisplay(l10n.isEn)),
+                          avatar: CategoryIcon(c, size: 18),
+                          label: Text(c.localizedLabel(l10n.isEn)),
                           selected: _categories.contains(c),
                           onSelected: (on) => setState(() =>
                               on ? _categories.add(c) : _categories.remove(c)),
@@ -318,9 +320,9 @@ class _MarkerPickSheetState extends ConsumerState<MarkerPickSheet> {
                                     : (v) => setState(() => v == true
                                         ? _selected.add(m.id)
                                         : _selected.remove(m.id)),
-                                secondary: Text(
-                                  MarkerCategory.fromString(m.category).emoji,
-                                  style: const TextStyle(fontSize: 22),
+                                secondary: CategoryTile(
+                                  MarkerCategory.fromString(m.category),
+                                  size: 38,
                                 ),
                                 title: Text(m.title,
                                     maxLines: 1,

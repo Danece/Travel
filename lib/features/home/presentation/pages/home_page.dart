@@ -9,6 +9,8 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
+import '../../../../core/widgets/category_icon.dart';
+import '../../../../core/widgets/rating_stamps.dart';
 import '../../../../core/widgets/thick/thick.dart';
 import '../../../trip/presentation/trip_l10n.dart';
 import '../../../trip/presentation/widgets/trip_status_prompt.dart';
@@ -296,17 +298,16 @@ class _HomePageState extends ConsumerState<HomePage> {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                Text('$star ★',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w600, fontSize: 14)),
-                const SizedBox(width: 8),
+                // N 枚印章（取代「N ★」）
+                RatingStamps(rating: star, size: 13),
+                const SizedBox(width: 10),
                 Expanded(
                   child: LinearProgressIndicator(
                     value: pct,
                     minHeight: 14,
                     borderRadius: BorderRadius.circular(4),
-                    color: Colors.amber,
-                    backgroundColor: Colors.amber.withValues(alpha: 0.15),
+                    color: TmColors.seal,
+                    backgroundColor: TmColors.seal.withValues(alpha: 0.12),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -347,7 +348,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           final pct = markers.isEmpty ? 0.0 : e.value / markers.length;
           return ListTile(
             dense: true,
-            leading: Text(e.key.emoji, style: const TextStyle(fontSize: 24)),
+            leading: CategoryTile(e.key, size: 36),
             title: Text(e.key.localizedLabel(l10n.isEn)),
             subtitle: LinearProgressIndicator(
               value: pct,
@@ -712,7 +713,12 @@ class _RecentMarkerCard extends StatelessWidget {
                               color: Colors.white70, fontSize: 12),
                         ),
                       ),
-                      _StarRow(rating: marker.rating),
+                      RatingStamps(
+                        rating: marker.rating,
+                        size: 13,
+                        // 照片上的未蓋虛線圈用半透明白
+                        emptyColor: Colors.white60,
+                      ),
                     ],
                   ),
                 ],
@@ -739,26 +745,6 @@ class _RecentMarkerCard extends StatelessWidget {
           ),
         ),
       );
-}
-
-class _StarRow extends StatelessWidget {
-  const _StarRow({required this.rating});
-  final int rating;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(
-        5,
-        (i) => Icon(
-          i < rating ? Icons.star : Icons.star_outline,
-          color: Colors.amber,
-          size: 12,
-        ),
-      ),
-    );
-  }
 }
 
 class _EmptyRecentCard extends StatelessWidget {

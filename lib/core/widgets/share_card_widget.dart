@@ -8,6 +8,9 @@ import '../utils/country_flag.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/country_normalizer.dart';
 import '../utils/photo_path_resolver.dart';
+import '../theme/app_tokens.dart';
+import 'category_icon.dart';
+import 'rating_stamps.dart';
 import 'weather_icon_widget.dart';
 
 // ── 旅遊分享卡片 ──────────────────────────────────────────────────────────────────
@@ -100,7 +103,7 @@ class ShareCardWidget extends StatelessWidget {
                       ),
                     ),
 
-                    // 右上角：類別 emoji 標籤
+                    // 右上角：類別圖示標籤（自繪，輸出圖片不會出現方框）
                     Positioned(
                       top: 10,
                       right: 12,
@@ -111,9 +114,11 @@ class ShareCardWidget extends StatelessWidget {
                           color: Colors.black45,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          category.emoji,
-                          style: const TextStyle(fontSize: 16),
+                        child: CategoryIcon(
+                          category,
+                          size: 18,
+                          color: Colors.white,
+                          strokeWidth: 2.2,
                         ),
                       ),
                     ),
@@ -138,26 +143,15 @@ class ShareCardWidget extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // 五星評分 + 評分標籤
+                      // 印章評分 + 評分標籤
                       Row(
                         children: [
-                          ...List.generate(
-                            5,
-                            (i) => Icon(
-                              i < marker.rating
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              color: i < marker.rating
-                                  ? Colors.amber
-                                  : Colors.grey[300],
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
+                          RatingStamps(rating: marker.rating, size: 20),
+                          const SizedBox(width: 10),
                           Text(
                             _ratingLabel(marker.rating),
                             style: TextStyle(
-                              color: Colors.amber[700],
+                              color: TmColors.seal,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
@@ -293,6 +287,22 @@ class _CardBackground extends StatelessWidget {
         MarkerCategory.culture => [
             const Color(0xFF4E342E),
             const Color(0xFF8D6E63),
+          ],
+        MarkerCategory.nightView => [
+            const Color(0xFF1A237E),
+            const Color(0xFF5C6BC0),
+          ],
+        MarkerCategory.hotSpring => [
+            const Color(0xFF00695C),
+            const Color(0xFF4DB6AC),
+          ],
+        MarkerCategory.cafe => [
+            const Color(0xFF4E342E),
+            const Color(0xFFA1887F),
+          ],
+        MarkerCategory.market => [
+            const Color(0xFFE65100),
+            const Color(0xFFFFB74D),
           ],
         MarkerCategory.entertainment => [
             const Color(0xFF880E4F),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
+import '../../../../core/widgets/rating_stamps.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/create_marker_page.dart';
@@ -483,19 +484,8 @@ class _MarkerCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
 
-                    // 五星評分（小型，size 12）
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: List.generate(5, (i) => Icon(
-                            i < marker.rating
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            color: i < marker.rating
-                                ? Colors.amber
-                                : Colors.grey[400],
-                            size: 12,
-                          )),
-                    ),
+                    // 印章評分（唯讀）
+                    RatingStamps(rating: marker.rating, size: 14),
                   ],
                 ),
               ),

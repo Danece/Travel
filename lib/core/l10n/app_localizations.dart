@@ -140,7 +140,7 @@ class AppLocalizations {
   String deleteMarkerConfirm(String title) => isEn ? 'Delete "$title"?' : '確定要刪除「$title」嗎？';
   String get filterCountryTitle => isEn ? 'Filter by Country' : '篩選國家';
   String get filterMinRating => isEn ? 'Minimum Rating' : '最低評分';
-  String starsAbove(int n) => isEn ? '$n★ and above' : '$n★ 以上';
+  String starsAbove(int n) => isEn ? '$n+ stamps' : '$n 枚印章以上';
   String get selectDateRange => isEn ? 'Select Date Range' : '選擇拜訪日期區間';
   String get selectStartDate => isEn ? 'Select Start Date' : '選擇開始日期';
   String get selectEndDate => isEn ? 'Select End Date' : '選擇結束日期';

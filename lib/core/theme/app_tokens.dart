@@ -42,6 +42,13 @@ abstract final class TmColors {
   /// 印章朱紅：評分印章唯一的顏色來源。實機若太搶，只改這一個常數
   static const seal = Color(0xFFD2452B);
 
+  /// 未蓋印章的虛線圈
+  static const sealEmpty = Color(0xFF9DB3AB);
+
+  /// 種類圖示方塊的底色與邊框
+  static const tileBackground = Color(0xFFE3F1ED);
+  static const tileBorder = Color(0xFFB9D8D0);
+
   /// 地圖標記光暈金
   static const glowGold = Color(0xFFFFC93C);
   static const glowOrange = Color(0xFFFF9800);

@@ -17,6 +17,9 @@ import '../../../../core/widgets/action_menu.dart';
 import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../../core/widgets/weather_condition_picker.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
+import '../../../../core/widgets/category_dropdown.dart';
+import '../../../../core/widgets/category_icon.dart';
+import '../../../../core/widgets/rating_stamps.dart';
 import '../../../../core/widgets/thick/thick.dart';
 import '../../domain/entities/marker_category.dart';
 import '../../domain/entities/marker_entity.dart';
@@ -430,14 +433,29 @@ class _InfoSection extends StatelessWidget {
         _InfoRow(
           icon: Icons.category_outlined,
           label: l10n.categoryLabel,
-          value: MarkerCategory.fromString(marker.category)
-              .localizedDisplay(l10n.isEn),
+          child: Row(
+            children: [
+              CategoryTile(MarkerCategory.fromString(marker.category),
+                  size: 30),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  MarkerCategory.fromString(marker.category)
+                      .localizedLabel(l10n.isEn),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
         ),
         _InfoRow(
-          icon: Icons.star_rounded,
-          iconColor: Colors.amber,
+          icon: Icons.approval_outlined,
+          iconColor: TmColors.seal,
           label: l10n.ratingLabel,
-          child: _StarDisplay(rating: marker.rating),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: RatingStamps(rating: marker.rating, size: 20),
+          ),
         ),
         _InfoRow(
           icon: Icons.location_on_outlined,
@@ -554,25 +572,6 @@ class _InfoRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _StarDisplay extends StatelessWidget {
-  const _StarDisplay({required this.rating});
-  final int rating;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(5, (i) {
-        return Icon(
-          i < rating ? Icons.star_rounded : Icons.star_outline_rounded,
-          color: i < rating ? Colors.amber : Colors.grey[400],
-          size: 20,
-        );
-      }),
     );
   }
 }
@@ -1012,46 +1011,33 @@ class _EditMarkerPageState extends ConsumerState<EditMarkerPage> {
 
               _EditHeader(l10n.overallRating),
 
+              // 評分：點第 N 枚印章＝評 N 分（蓋章動畫）
               Row(
                 children: [
-                  _EditStars(
-                    rating: _rating,
+                  StampRatingInput(
+                    value: _rating,
                     onChanged: (v) => setState(() => _rating = v),
+                    spacing: 6,
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    l10n.ratingLabels[_rating - 1],
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.amber[700],
-                          fontWeight: FontWeight.w600,
-                        ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      l10n.ratingLabels[_rating - 1],
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: TmColors.seal,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
                   ),
                 ],
               ),
 
               _EditHeader(l10n.markerCategory),
 
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: MarkerCategory.values.map((cat) {
-                  final selected = _category == cat;
-                  return ChoiceChip(
-                    label: Text(cat.localizedDisplay(l10n.isEn)),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _category = cat),
-                    selectedColor:
-                        Theme.of(context).colorScheme.primaryContainer,
-                    labelStyle: TextStyle(
-                      color: selected
-                          ? Theme.of(context)
-                              .colorScheme
-                              .onPrimaryContainer
-                          : null,
-                      fontWeight: selected ? FontWeight.w600 : null,
-                    ),
-                  );
-                }).toList(),
+              CategoryDropdownField(
+                value: _category,
+                isEn: l10n.isEn,
+                onChanged: (cat) => setState(() => _category = cat),
               ),
 
               _EditHeader(l10n.coordinates),
@@ -1274,31 +1260,3 @@ class _PhotoViewerPageState extends State<_PhotoViewerPage> {
   }
 }
 
-class _EditStars extends StatelessWidget {
-  const _EditStars({required this.rating, required this.onChanged});
-
-  final int rating;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(5, (i) {
-        final v = i + 1;
-        return IconButton(
-          onPressed: () => onChanged(v),
-          tooltip: '$v ★',
-          icon: Icon(
-            v <= rating ? Icons.star_rounded : Icons.star_outline_rounded,
-            color: v <= rating ? Colors.amber : Colors.grey[400],
-            size: 34,
-          ),
-          padding: EdgeInsets.zero,
-          constraints:
-              const BoxConstraints(minWidth: 38, minHeight: 38),
-        );
-      }),
-    );
-  }
-}

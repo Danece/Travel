@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/category_icon.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/widgets/thick/thick.dart';
@@ -678,17 +679,19 @@ class _CategoryTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _green.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(top?.emoji ?? '—',
-                    style: const TextStyle(fontSize: 24)),
-              ),
+              // 種類圖示方塊（取代 emoji）；尚無資料時顯示空白方塊
+              top == null
+                  ? Container(
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _green.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text('—', style: TextStyle(fontSize: 20)),
+                    )
+                  : CategoryTile(top, size: 48),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

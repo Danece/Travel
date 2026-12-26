@@ -10,6 +10,8 @@ import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/widgets/action_menu.dart';
+import '../../../../core/widgets/category_icon.dart';
+import '../../../../core/widgets/rating_stamps.dart';
 import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
 import '../../domain/entities/marker_category.dart';
@@ -169,12 +171,8 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
             onPressed: () => Navigator.pop(ctx, stars),
             child: Row(
               children: [
-                ...List.generate(
-                  stars,
-                  (_) => const Icon(Icons.star_rounded,
-                      color: Colors.amber, size: 20),
-                ),
-                const SizedBox(width: 8),
+                RatingStamps(rating: stars, size: 18),
+                const SizedBox(width: 10),
                 Text(l10n.starsAbove(stars)),
               ],
             ),
@@ -239,7 +237,8 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
               children: MarkerCategory.values.map((cat) {
                 final sel = tempSelected.contains(cat);
                 return FilterChip(
-                  label: Text(cat.localizedDisplay(l10n.isEn)),
+                  avatar: CategoryIcon(cat, size: 18),
+                  label: Text(cat.localizedLabel(l10n.isEn)),
                   selected: sel,
                   onSelected: (v) => setDialogState(() {
                     if (v) {
@@ -353,7 +352,7 @@ class _MarkerPageState extends ConsumerState<MarkerPage> {
                   label: _minRating == null
                       ? l10n.filterRating
                       : l10n.starsAbove(_minRating!),
-                  icon: Icons.star_outline_rounded,
+                  icon: Icons.approval_outlined,
                   isActive: _minRating != null,
                   onPressed: () => _showRatingDialog(l10n),
                 ),
@@ -599,30 +598,41 @@ class _MarkerCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        '${MarkerCategory.fromString(marker.category).emoji}  '
-                        // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
-                        '${countryLabel(marker.country, isEn: AppLocalizations.of(context).isEn)}  ·  '
-                        '${marker.createdAt.year}/'
-                        '${marker.createdAt.month.toString().padLeft(2, '0')}/'
-                        '${marker.createdAt.day.toString().padLeft(2, '0')}',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                      Row(
+                        children: [
+                          // 種類圖示（取代 emoji）
+                          CategoryIcon(
+                            MarkerCategory.fromString(marker.category),
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              // 國家名稱依語系顯示（經 CountryNormalizer.displayName）
+                              '${countryLabel(marker.country, isEn: AppLocalizations.of(context).isEn)}  ·  '
+                              '${marker.createdAt.year}/'
+                              '${marker.createdAt.month.toString().padLeft(2, '0')}/'
+                              '${marker.createdAt.day.toString().padLeft(2, '0')}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 6),
                       // 星號列 + 天氣 icon（有天氣資料才顯示，保持列表簡潔）
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _StarRow(rating: marker.rating),
+                          RatingStamps(rating: marker.rating, size: 15),
                           if (marker.weatherCondition != null) ...[
                             const SizedBox(width: 6),
                             WeatherIconWidget(
@@ -697,27 +707,6 @@ class _Thumbnail extends StatelessWidget {
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       );
-}
-
-// ── 星號列 ─────────────────────────────────────────────────────────────────────
-
-class _StarRow extends StatelessWidget {
-  const _StarRow({required this.rating});
-  final int rating;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(5, (i) {
-        return Icon(
-          i < rating ? Icons.star_rounded : Icons.star_outline_rounded,
-          color: i < rating ? Colors.amber : Colors.grey[400],
-          size: 16,
-        );
-      }),
-    );
-  }
 }
 
 // ── 空白狀態 ───────────────────────────────────────────────────────────────────

@@ -28,6 +28,8 @@ dependencies:
   # Database
   sqflite: ^2.4.2
   path: ^1.9.1
+  # 解析設計稿的 SVG 路徑字串，繪製標記種類圖示（原本就是間接相依）
+  path_parsing: ^1.1.0
 
   # Utilities
   uuid: ^4.5.1

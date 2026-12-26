@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/category_icon.dart';
 import '../../../../core/widgets/action_menu.dart';
 import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../marker/domain/entities/marker_category.dart';
@@ -758,9 +759,10 @@ class _StopTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final emoji = stop.category == null
-        ? '📍'
-        : MarkerCategory.fromString(stop.category!).emoji;
+    // 沒有種類時與舊版的 📍 一致，顯示「其他」
+    final category = stop.category == null
+        ? MarkerCategory.other
+        : MarkerCategory.fromString(stop.category!);
     final skipped = stop.status == StopStatus.skipped;
 
     return Material(
@@ -771,7 +773,7 @@ class _StopTile extends StatelessWidget {
             child: ReorderableDelayedDragStartListener(
               key: ValueKey('stop-drag-${stop.id}'),
               index: index,
-              child: _body(theme, emoji, skipped),
+              child: _body(theme, category, skipped),
             ),
           ),
           // 拖曳範圍之外的共用「⋮」
@@ -794,12 +796,10 @@ class _StopTile extends StatelessWidget {
     );
   }
 
-  Widget _body(ThemeData theme, String emoji, bool skipped) => ListTile(
+  Widget _body(ThemeData theme, MarkerCategory category, bool skipped) =>
+      ListTile(
         onTap: onTap,
-        leading: CircleAvatar(
-          backgroundColor: theme.colorScheme.surfaceContainerHighest,
-          child: Text(emoji, style: const TextStyle(fontSize: 20)),
-        ),
+        leading: CategoryTile(category, size: 42),
         title: Text(
           stop.name,
           style: skipped

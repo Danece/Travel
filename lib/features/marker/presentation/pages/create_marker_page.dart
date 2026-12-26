@@ -14,6 +14,8 @@ import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/utils/photo_storage.dart';
 import '../../../../core/widgets/weather_condition_picker.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
+import '../../../../core/widgets/category_dropdown.dart';
+import '../../../../core/widgets/rating_stamps.dart';
 import '../../../../core/widgets/thick/thick.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../trip/presentation/providers/trip_arrival_coordinator.dart';
@@ -496,46 +498,33 @@ class _CreateMarkerPageState extends ConsumerState<CreateMarkerPage> {
 
               _SectionHeader(l10n.overallRating),
 
+              // 評分：點第 N 枚印章＝評 N 分（蓋章動畫）
               Row(
                 children: [
-                  _StarRating(
-                    rating: _rating,
+                  StampRatingInput(
+                    value: _rating,
                     onChanged: (v) => setState(() => _rating = v),
+                    spacing: 6,
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    l10n.ratingLabels[_rating - 1],
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.amber[700],
-                          fontWeight: FontWeight.w600,
-                        ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      l10n.ratingLabels[_rating - 1],
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: TmColors.seal,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
                   ),
                 ],
               ),
 
               _SectionHeader(l10n.markerCategory),
 
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: MarkerCategory.values.map((cat) {
-                  final selected = _category == cat;
-                  return ChoiceChip(
-                    label: Text(cat.localizedDisplay(l10n.isEn)),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _category = cat),
-                    selectedColor:
-                        Theme.of(context).colorScheme.primaryContainer,
-                    labelStyle: TextStyle(
-                      color: selected
-                          ? Theme.of(context)
-                              .colorScheme
-                              .onPrimaryContainer
-                          : null,
-                      fontWeight: selected ? FontWeight.w600 : null,
-                    ),
-                  );
-                }).toList(),
+              CategoryDropdownField(
+                value: _category,
+                isEn: l10n.isEn,
+                onChanged: (cat) => setState(() => _category = cat),
               ),
 
               _SectionHeader(l10n.coordinates),
@@ -894,36 +883,6 @@ class _SectionHeader extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _StarRating extends StatelessWidget {
-  const _StarRating({required this.rating, required this.onChanged});
-
-  final int rating;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(5, (i) {
-        final starValue = i + 1;
-        final isSelected = starValue <= rating;
-        return IconButton(
-          onPressed: () => onChanged(starValue),
-          tooltip: '$starValue ★',
-          icon: Icon(
-            isSelected ? Icons.star_rounded : Icons.star_outline_rounded,
-            color: isSelected ? Colors.amber : Colors.grey[400],
-            size: 34,
-          ),
-          padding: EdgeInsets.zero,
-          constraints:
-              const BoxConstraints(minWidth: 38, minHeight: 38),
-        );
-      }),
     );
   }
 }

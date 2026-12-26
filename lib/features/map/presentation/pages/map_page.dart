@@ -12,6 +12,7 @@ import '../../../../core/utils/country_capitals.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
 import '../../../../core/utils/photo_path_resolver.dart';
+import '../../../../core/widgets/rating_stamps.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../../marker/presentation/pages/marker_detail_page.dart';
 import '../providers/map_provider.dart';
@@ -762,19 +763,8 @@ class _MarkerInfoCard extends StatelessWidget {
                               ),
                         ),
                         const SizedBox(height: 6),
-                        Row(
-                          children: List.generate(5, (i) {
-                            return Icon(
-                              i < entity.rating
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              color: i < entity.rating
-                                  ? Colors.amber
-                                  : Colors.grey[400],
-                              size: 16,
-                            );
-                          }),
-                        ),
+                        // 印章評分（唯讀）
+                        RatingStamps(rating: entity.rating, size: 16),
                       ],
                     ),
                   ),
@@ -891,16 +881,14 @@ class _FilterSheetState extends State<_FilterSheet> {
                         label: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              Icons.star_rounded,
-                              size: 14,
-                              color: isSelected
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .onSecondaryContainer
-                                  : Colors.amber,
+                            // 單枚印章（取代星號）
+                            const SizedBox.square(
+                              dimension: 14,
+                              child: CustomPaint(
+                                painter: StampPainter(stamped: true),
+                              ),
                             ),
-                            const SizedBox(width: 2),
+                            const SizedBox(width: 4),
                             Text(l10n.starsAbove(v)),
                           ],
                         ),

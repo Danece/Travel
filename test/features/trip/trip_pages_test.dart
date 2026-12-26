@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:travel_mark/core/widgets/category_icon.dart';
+import 'package:travel_mark/features/marker/domain/entities/marker_category.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_expense_entity.dart';
 import 'package:travel_mark/features/trip/domain/entities/trip_status.dart';
 import 'package:travel_mark/features/trip/presentation/pages/trip_detail_page.dart';
@@ -326,7 +328,11 @@ void main() {
 
       expect(find.text('地點 a'), findsOneWidget);
       expect(find.text('09:30'), findsOneWidget);
-      expect(find.text('🍜'), findsOneWidget);
+      // 種類圖示方塊（1.9.0 起取代 emoji）
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is CategoryTile && w.category == MarkerCategory.food),
+          findsOneWidget);
       expect(find.text('地點 b'), findsOneWidget);
       // 時間只在有設定時顯示（沒有時間的地點不顯示佔位符號）
       expect(find.text('--:--'), findsNothing);
