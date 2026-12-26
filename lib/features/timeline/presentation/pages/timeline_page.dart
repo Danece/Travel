@@ -407,8 +407,7 @@ class _MarkerCard extends StatelessWidget {
         '${d.day.toString().padLeft(2, '0')}';
 
     return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      // 卡片外型由主題的 ThickShape 統一提供
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

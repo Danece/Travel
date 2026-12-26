@@ -421,9 +421,8 @@ class _AccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 卡片外型由主題的 ThickShape 統一提供
     return Card(
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: account == null
@@ -553,9 +552,8 @@ class _LastBackupStatusCard extends StatelessWidget {
       },
     );
 
+    // 卡片外型由主題的 ThickShape 統一提供
     return Card(
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
@@ -621,12 +619,11 @@ class _BackupItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 卡片外型由主題的 ThickShape 統一提供
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
         onTap: disabled ? null : onRestore,
         onLongPress: disabled ? null : onDelete,
         child: Padding(

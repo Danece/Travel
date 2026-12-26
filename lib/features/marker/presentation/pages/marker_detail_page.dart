@@ -17,6 +17,7 @@ import '../../../../core/widgets/action_menu.dart';
 import '../../../../core/widgets/delete_confirm_dialog.dart';
 import '../../../../core/widgets/weather_condition_picker.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../domain/entities/marker_category.dart';
 import '../../domain/entities/marker_entity.dart';
 import '../providers/marker_provider.dart';
@@ -461,10 +462,10 @@ class _InfoSection extends StatelessWidget {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color:
-                  Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
+            // 心得區塊：厚度卡片外型
+            decoration: ShapeDecoration(
+              color: TmPalette.of(context).surface,
+              shape: ThickShape.card(TmPalette.of(context)),
             ),
             child: Text(
               marker.note,

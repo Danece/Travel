@@ -14,6 +14,7 @@ import '../../../../core/utils/photo_path_resolver.dart';
 import '../../../../core/utils/photo_storage.dart';
 import '../../../../core/widgets/weather_condition_picker.dart';
 import '../../../../core/widgets/weather_icon_widget.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../trip/presentation/providers/trip_arrival_coordinator.dart';
 import '../../../trip/presentation/widgets/arrival_snackbar.dart';
@@ -792,13 +793,12 @@ class _WeatherCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
+      // 天氣資訊區塊：厚度卡片外型
+      decoration: ShapeDecoration(
+        color: TmPalette.of(context).surface,
+        shape: ThickShape.card(TmPalette.of(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

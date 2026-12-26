@@ -1,0 +1,9 @@
+// 厚度設計語彙的共用元件，一次匯入即可使用
+export '../../theme/app_tokens.dart';
+export '../../theme/thick_shape.dart';
+export 'status_chip.dart';
+export 'thick_button.dart';
+export 'thick_card.dart';
+export 'thick_progress_bar.dart';
+export 'thick_segmented.dart';
+export 'thick_switch.dart';

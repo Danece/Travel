@@ -43,7 +43,8 @@ class ExpenseSummaryCard extends StatelessWidget {
     return Card(
       key: const ValueKey('expense-summary'),
       elevation: 0,
-      color: over ? scheme.errorContainer : scheme.surfaceContainerHighest,
+      // 超出預算時改用錯誤色底，其餘沿用主題卡片色
+      color: over ? scheme.errorContainer : null,
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Padding(
         padding: const EdgeInsets.all(16),

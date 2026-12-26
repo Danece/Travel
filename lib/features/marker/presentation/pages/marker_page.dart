@@ -572,9 +572,6 @@ class _MarkerCard extends StatelessWidget {
       key: ValueKey(marker.id),
       child: Card(
         margin: const EdgeInsets.symmetric(vertical: 4),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -798,9 +795,6 @@ class _SkeletonCard extends StatelessWidget {
       highlightColor: highlight,
       child: Card(
         margin: const EdgeInsets.symmetric(vertical: 4),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(

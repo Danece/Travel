@@ -19,7 +19,7 @@
         android:maxSdkVersion="32" />
 
     <application
-        android:label="Travel Mark"
+        android:label="旅途"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 

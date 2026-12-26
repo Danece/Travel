@@ -330,12 +330,6 @@ class _PlanningTripCard extends ConsumerWidget {
       child: Card(
         key: ValueKey('trip-plan-card-${trip.id}'),
         margin: const EdgeInsets.symmetric(vertical: 6),
-        elevation: 0,
-        color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outlineVariant),
-        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -512,12 +506,6 @@ class _TripCard extends ConsumerWidget {
       child: Card(
         key: ValueKey('trip-record-card-${trip.id}'),
         margin: const EdgeInsets.symmetric(vertical: 6),
-        elevation: 0,
-        color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outlineVariant),
-        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

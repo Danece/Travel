@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../../marker/domain/entities/marker_category.dart';
 import '../../../marker/domain/entities/marker_entity.dart';
 import '../../domain/entities/travel_summary_entity.dart';
@@ -218,7 +219,14 @@ class _FootprintHeroCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onCountriesTap;
 
-  static const _gradient = [Color(0xFF0B3C49), Color(0xFF13807A)];
+  static const _gradient = [Color(0xFF0B8A7A), Color(0xFF00473F)];
+  static const _heroShape = ThickShape(
+    side: BorderSide(color: Color(0xFF00352F), width: TmThickness.side),
+    radius: TmRadius.card,
+    bottomWidth: TmThickness.cardBottom,
+    highlight: ThickHighlight.line,
+    highlightColor: Color(0x40FFFFFF),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -229,24 +237,18 @@ class _FootprintHeroCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: Ink(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
+        // 深色漸層厚度卡片：1.5dp 深色外框 + 5dp 底邊 + 頂部內側高光
+        decoration: const ShapeDecoration(
+          gradient: LinearGradient(
             colors: _gradient,
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: [
-            BoxShadow(
-              color: _gradient.last.withValues(alpha: 0.35),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
+          shape: _heroShape,
         ),
         child: InkWell(
           key: const ValueKey('stats-footprints'),
-          borderRadius: BorderRadius.circular(22),
+          customBorder: _heroShape,
           onTap: onTap,
           child: Stack(
             children: [
@@ -508,15 +510,16 @@ class _StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final p = TmPalette.of(context);
+    // 厚度卡片外型（與全 App 卡片一致）
+    final shape = ThickShape.card(p);
     return Material(
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
+      color: p.surface,
+      shape: shape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: tileKey,
+        customBorder: shape,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 10, 14),

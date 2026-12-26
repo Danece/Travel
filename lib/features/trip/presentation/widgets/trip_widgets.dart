@@ -155,8 +155,6 @@ class TripLoadingSkeleton extends StatelessWidget {
         highlightColor: highlight,
         child: Card(
           margin: const EdgeInsets.symmetric(vertical: 4),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(

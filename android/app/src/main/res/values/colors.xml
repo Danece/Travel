@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 原生啟動畫面維持原本青綠；adaptive icon 背景改為米色 #FBF6E8 -->
     <color name="splash_bg">#00695C</color>
-	<color name="ic_launcher_background">#00695C</color>
+    <color name="ic_launcher_background">#FBF6E8</color>
 </resources>

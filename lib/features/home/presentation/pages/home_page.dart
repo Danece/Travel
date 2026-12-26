@@ -9,6 +9,7 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/services/preferences_service.dart';
 import '../../../../core/utils/country_flag.dart';
 import '../../../../core/utils/country_normalizer.dart';
+import '../../../../core/widgets/thick/thick.dart';
 import '../../../trip/presentation/trip_l10n.dart';
 import '../../../trip/presentation/widgets/trip_status_prompt.dart';
 import '../startup_dialog_queue.dart';
@@ -19,7 +20,6 @@ import '../../../marker/presentation/providers/marker_provider.dart';
 import '../providers/home_provider.dart';
 import '../widgets/country_migration_dialog.dart';
 import '../widgets/home_stats_overview.dart';
-
 
 // ══════════════════════════════════════════════════════════════════════════════
 // AppShell — 底部導覽列的持久容器
@@ -67,37 +67,48 @@ class AppShell extends StatelessWidget {
 
     return Scaffold(
       body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (i) => context.go(_indexToLocation(i)),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home),
-            label: l10n.navHome,
+      // 底部導覽：上緣 1.5dp 分隔線（高度、底色、膠囊指示器由主題設定）
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: TmPalette.of(context).border,
+              width: TmThickness.side,
+            ),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.place_outlined),
-            selectedIcon: const Icon(Icons.place),
-            label: l10n.navMarkers,
-          ),
-          // 時間軸分頁：以時間順序瀏覽所有旅遊標記
-          NavigationDestination(
-            icon: const Icon(Icons.timeline),
-            selectedIcon: const Icon(Icons.timeline),
-            label: l10n.navTimeline,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.map_outlined),
-            selectedIcon: const Icon(Icons.map),
-            label: l10n.navMap,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.settings_outlined),
-            selectedIcon: const Icon(Icons.settings),
-            label: l10n.navSettings,
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: (i) => context.go(_indexToLocation(i)),
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home),
+              label: l10n.navHome,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.place_outlined),
+              selectedIcon: const Icon(Icons.place),
+              label: l10n.navMarkers,
+            ),
+            // 時間軸分頁：以時間順序瀏覽所有旅遊標記
+            NavigationDestination(
+              icon: const Icon(Icons.timeline),
+              selectedIcon: const Icon(Icons.timeline),
+              label: l10n.navTimeline,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.map_outlined),
+              selectedIcon: const Icon(Icons.map),
+              label: l10n.navMap,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings),
+              label: l10n.navSettings,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -132,8 +143,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _runStartupDialogs());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runStartupDialogs());
   }
 
   /// 啟動對話框佇列：每次啟動最多顯示一個。
@@ -153,8 +163,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (!mounted) return;
 
     await runStartupDialogQueue([
-      StartupDialogEntry(StartupDialogKind.countryMigration,
-          () async => mounted && await maybeShowCountryMigrationSummary(context)),
+      StartupDialogEntry(
+          StartupDialogKind.countryMigration,
+          () async =>
+              mounted && await maybeShowCountryMigrationSummary(context)),
       StartupDialogEntry(
           StartupDialogKind.tripStatus,
           () async =>
@@ -225,9 +237,9 @@ class _HomePageState extends ConsumerState<HomePage> {
           final pct = markers.isEmpty ? 0.0 : e.value / markers.length;
           return ListTile(
             dense: true,
-            leading: Text(countryFlag(e.key), style: const TextStyle(fontSize: 24)),
-            title: Text(
-                CountryNormalizer.displayName(e.key, isEn: l10n.isEn)),
+            leading:
+                Text(countryFlag(e.key), style: const TextStyle(fontSize: 24)),
+            title: Text(CountryNormalizer.displayName(e.key, isEn: l10n.isEn)),
             subtitle: LinearProgressIndicator(
               value: pct,
               minHeight: 4,
@@ -482,8 +494,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       : () => _showRatingBreakdown(context, allMarkers, l10n),
                   onCategoryTap: allMarkers.isEmpty
                       ? null
-                      : () =>
-                          _showCategoryBreakdown(context, allMarkers, l10n),
+                      : () => _showCategoryBreakdown(context, allMarkers, l10n),
                 ),
 
                 const SizedBox(height: 28),
@@ -517,8 +528,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ? _EmptyRecentCard(l10n: l10n)
                       : PageView.builder(
                           padEnds: false,
-                          controller:
-                              PageController(viewportFraction: 0.88),
+                          controller: PageController(viewportFraction: 0.88),
                           itemCount: recentMarkers.length,
                           itemBuilder: (_, i) => Padding(
                             padding: const EdgeInsets.only(right: 12),
@@ -552,32 +562,57 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 標題列：印章 Logo（約 60dp）在「旅途」前方，右上角不再放圖示
+    final p = TmPalette.of(context);
     return Row(
       children: [
+        Image.asset(
+          kLogoStampAsset,
+          key: const Key('home-logo'),
+          width: 60,
+          height: 60,
+          // 印章略傾斜，呼應手蓋的感覺
+          excludeFromSemantics: true,
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Travel Mark',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    kAppName,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          fontFamilyFallback: kSerifFontFallback,
+                          color: p.primaryDark,
+                          letterSpacing: 2,
+                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    kAppNameLatin,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2.4,
+                      color: p.muted,
                     ),
+                  ),
+                ],
               ),
               const SizedBox(height: 2),
               Text(
                 l10n.homeSubtitle,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.outline,
+                      color: p.muted,
                     ),
               ),
             ],
           ),
-        ),
-        Icon(
-          Icons.travel_explore,
-          size: 36,
-          color: Theme.of(context).colorScheme.primary,
         ),
       ],
     );
@@ -610,14 +645,16 @@ class _RecentMarkerCard extends StatelessWidget {
     final hasPhoto = marker.photoPaths.isNotEmpty;
     final rawFirstPhoto = hasPhoto ? marker.photoPaths.first : null;
     // 先用 PhotoPathResolver 解析成目前裝置上實際可用的路徑
-    final firstPhoto = rawFirstPhoto != null
-        ? PhotoPathResolver.resolve(rawFirstPhoto)
-        : null;
+    final firstPhoto =
+        rawFirstPhoto != null ? PhotoPathResolver.resolve(rawFirstPhoto) : null;
 
+    // 照片卡片：裁成卡片圓角，外框與底邊畫在照片上方（前景），跟其他卡片一致
+    final cardShape = ThickShape.card(TmPalette.of(context))
+        .copyWith(highlight: ThickHighlight.none);
     return GestureDetector(
       onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+      child: ClipPath(
+        clipper: ShapeBorderClipper(shape: cardShape),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -629,7 +666,6 @@ class _RecentMarkerCard extends StatelessWidget {
               )
             else
               _defaultBackground(),
-
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -640,7 +676,6 @@ class _RecentMarkerCard extends StatelessWidget {
                 ),
               ),
             ),
-
             Positioned(
               left: 12,
               right: 12,
@@ -680,6 +715,12 @@ class _RecentMarkerCard extends StatelessWidget {
                     ],
                   ),
                 ],
+              ),
+            ),
+            // 卡片外框與底邊畫在照片上方，不攔截點擊
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: ShapeDecoration(shape: cardShape),
               ),
             ),
           ],
@@ -725,10 +766,11 @@ class _EmptyRecentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 空狀態也用厚度卡片外型
     return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
+      decoration: ShapeDecoration(
+        color: TmPalette.of(context).surface,
+        shape: ThickShape.card(TmPalette.of(context)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -769,38 +811,8 @@ class _QuickActionButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
+  // 厚度快捷按鈕：上圖示下文字，高約 88
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant,
-          width: 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon,
-                  color: Theme.of(context).colorScheme.primary, size: 28),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      ThickButton.quick(icon: icon, label: label, onPressed: onTap);
 }

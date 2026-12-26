@@ -37,7 +37,7 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<!-- App Store 首頁顯示名稱（不含空格，最多 30 字） -->
 	<key>CFBundleDisplayName</key>
-	<string>TravelMark</string>
+	<string>旅途</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

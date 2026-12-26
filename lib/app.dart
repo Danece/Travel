@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/l10n/app_localizations.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/app_tokens.dart';
 import 'features/settings/presentation/providers/settings_provider.dart';
 
 class TravelMarkApp extends ConsumerStatefulWidget {
@@ -35,7 +36,8 @@ class _TravelMarkAppState extends ConsumerState<TravelMarkApp> {
     final isColorful = colorVariant == 'colorful';
 
     return MaterialApp.router(
-      title: 'Travel Mark',
+      // App 顯示名稱「旅途」（工作切換畫面等系統介面使用）
+      title: kAppName,
       debugShowCheckedModeBanner: false,
       theme: isColorful ? AppTheme.colorful : AppTheme.light,
       darkTheme: AppTheme.dark,
